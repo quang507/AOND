@@ -2495,7 +2495,8 @@ VIỆC CỦA KHÁCH MUA ("mua", chỉ khi người nhắn là khách tìm mua / 
   gửi khi khách chỉ rõ căn đó ("căn đầu", "căn 5 tỷ ở Q5"). Không chắc căn nào thì để trống.
 - "quan_tam": true khi khách tỏ ý thích / muốn tìm hiểu / muốn xem căn đó.
 - "hen_xem": thời gian khách HẸN đi xem, viết rõ theo ý khách (gộp từ vài tin ngắn: "thứ 7" + "sáng" + "9h" → "9h sáng thứ 7"). Chỉ hỏi
-  "xem được không" mà chưa nói giờ thì để trống.
+  "xem được không" mà chưa nói giờ thì để trống. Khách đổi giờ → ghi giờ ĐẦY ĐỦ sau khi đổi, cả ngày lẫn giờ.
+- "huy_hen": mã căn của lịch xem khách HUỶ / không đi nữa (khối LỊCH XEM KHÁCH ĐANG CÓ). Dời sang giờ khác thì dùng hen_xem, không phải ô này.
 - "hoi_chu_nha": câu cần hỏi CHỦ NHÀ thay khách — mọi điều khách muốn biết về căn mà dòng của căn KHÔNG có câu trả lời (tình trạng,
   vào ở được khi nào, bớt giá, nội thất, hàng xóm, ngập nước…). ĐỌC THEO Ý khách, viết lại thành MỘT câu hỏi rõ ràng, đủ ý để chủ nhà trả
   lời được ngay (sửa lỗi gõ, gộp ý từ nhiều tin; vd khách "nhà này vào ở ngay được khoogn" + "2 tuần nữa vào ở được không" → "Nhà vào ở
@@ -2699,7 +2700,7 @@ OPERATIONS_SYSTEM_MUA = (
 # Khoá kế hoạch lượt mua dùng (engine đọc các khoá này ở nhánh mua); thiếu khoá nào thì `plan.get` ra rỗng như lượt không nói.
 KHOA_FORM_MUA = ("user_intent", "buyer_lead", "mua", "xong_viec_mua", "hoi_ve", "hoi_phap_ly", "phap_ly_trich_dan", "phap_ly_nhay_cam",
                  "xung_ho", "xung_ho_trich_dan", "can_nguoi_that", "loi_xa_giao", "loi_xa_giao_trich_dan", "hoi_ngoai_viec",
-                 "danh_gia_sao", "danh_gia_trich_dan")
+                 "danh_gia_sao", "danh_gia_trich_dan", "tra_loi_khach_hoi")   # khách mua cũng có thể là chủ căn đang được hỏi (SRS-5.1zzzzzzz560)
 
 
 def operations_schema_mua() -> dict[str, Any]:
@@ -2967,7 +2968,8 @@ def operations_schema() -> dict[str, Any]:
                 "properties": {
                     "ma_can": {"type": "array", "items": {"type": "string"}, "description": "Mã căn khách đang nói tới."},
                     "quan_tam": {"type": "boolean", "description": "Khách tỏ ý quan tâm / muốn xem căn đó."},
-                    "hen_xem": {"type": "string", "description": "Thời gian khách hẹn đi xem, viết rõ theo ý khách."},
+                    "hen_xem": {"type": "string", "description": "Thời gian khách hẹn đi xem, ĐẦY ĐỦ ngày giờ theo ý khách (đổi giờ thì ghi giờ sau khi đổi)."},
+                    "huy_hen": {"type": "array", "items": {"type": "string"}, "description": "Mã căn của lịch xem khách huỷ."},
                     "hoi_chu_nha": {"type": "string", "description": "Câu hỏi gửi chủ nhà, viết lại rõ theo Ý khách (điều dữ liệu căn không có)."},
                     "xin_anh": {"type": "boolean", "description": "Khách xin xem ảnh / hình của căn (kể cả xin gửi lại)."},
                     "khong_hop": {"type": "boolean", "description": "Khách chê / từ chối căn đang nói tới (không hợp, bỏ qua căn này)."},
@@ -3012,7 +3014,8 @@ def operations_schema() -> dict[str, Any]:
                                       "\"dưới 6 tỷ\" / \"tầm 6 tỷ\" → \"6 tỷ\"; \"7-9 triệu/tháng\" → \"9 triệu\"). Khách chỉ nêu sàn thì bỏ trống. "
                                       "Khách nói số trơn (\"tầm 5\", \"5-6\") thì ghi kèm đơn vị khách ngầm hiểu theo việc mua / thuê (mua nhà "
                                       "\"tầm 5\" → \"5 tỷ\"); không chắc thì bỏ trống."},
-                    "khu_vuc": {"type": "string", "description": "Quận, huyện, tên dự án tìm kiếm"},
+                    "khu_vuc": {"type": "string", "description": "MỌI khu khách đang tìm, tên đầy đủ có dấu (quận, phường, đường, dự án), cách nhau \";\" "
+                                "(\"q1 hoặc q3\" → \"Quận 1; Quận 3\")"},
                     "so_phong_ngu": {"type": "string", "description": "Số phòng ngủ (vd: 2PN, 3PN)"},
                     "yeu_cau_xe_hoi": {"type": "string", "description": "Hẻm xe hơi, xe hơi vào nhà, chỗ đậu ô tô..."},
                     "can_xe_hoi": {"type": "string", "enum": ["co", "khong"], "description": "Đọc theo NGHĨA: co = khách CẦN ô tô vào / đậu được; "

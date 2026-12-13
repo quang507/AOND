@@ -147,7 +147,8 @@ from .xung_ho import goi_toi as goi_toi_khach, tre as _xung_tre
 from .giong import (bo_da_dau as _bo_da_dau, bo_gach_cheo as _bo_gach_cheo, bo_markdown as _bo_markdown, khoi_xung_ho,  # noqa: F401
                     mo_dau_da as _mo_dau_da)
 from .mua import hom_nay_vn, luc_xem_iso  # SRS-5.1zzzzzzz553
-from .mua import (co_tieu_chi, giong_sdt_sai, khoi_can_cho_khach, khoi_can_lap_viec, khoi_cau_hoi_cho, khoi_lich_dang_cho, khoi_nhu_cau, khoi_viec_vua_ghi,
+from .mua import (co_tieu_chi, giong_sdt_sai, khoi_can_cho_khach, khoi_can_lap_viec, khoi_cau_hoi_cho, khoi_lich_dang_cho, khoi_lich_lap_viec,
+                  khoi_nhu_cau, khoi_viec_vua_ghi,
                   lenh_tra_loi, nhan_nhu_cau, nhan_tu_du_lieu, nhu_cau_cua, tim_sdt)
 from . import agent_ban, agent_gop, agent_mua
 from .kho_anh import la_uuid
@@ -550,6 +551,9 @@ def _loc_viec_mua(mua: dict) -> dict:
             ra[k] = True
     if mua.get("ngung_bao") in ("tat", "bat"):
         ra["ngung_bao"] = mua["ngung_bao"]
+    huy = mua.get("huy_hen")
+    if huy:
+        ra["huy_hen"] = [str(m) for m in huy] if isinstance(huy, list) else [str(huy)]
     if ra and mua.get("ma_can"):
         ra["ma_can"] = mua["ma_can"]
     return ra
@@ -3222,6 +3226,8 @@ class Engine:
                 # SRS-5.1zzzzzzz210: lượt đầu ở số tư vấn — chào theo câu mẫu chỉ hỏi chuyện tìm mua / thuê (số ký gửi giữ lời chào hai lựa chọn).
                 system += khoi_chao_tu_van(conv.assistant.name, cau_mau.cau("chao_tu_van", goi_toi_khach(customer_pronoun)[0], ten=conv.assistant.name))
             system += khoi_doi_so(self._viec_so_kia(conv))   # SRS-5.1zzzzzzz417
+            if conv.y_luot.get("da_tra_loi_khach"):   # SRS-5.1zzzzzzz560: khách mua này cũng là chủ căn vừa được hỏi
+                system += "\nEM VỪA CHUYỂN câu trả lời của khách về căn khách đang rao cho người mua đang hỏi: cảm ơn một câu ngắn, rồi mới tiếp chuyện tìm nhà.\n"
             uu_tien = (khoi_can_nguoi(conv) or khoi_phap_ly(conv, self._can_dang_noi(conv, can))   # SRS-5.1zzzzzzz178: một khối ưu tiên
                        or khoi_hoi_ve_mua(conv.hoi_ve_luot))   # SRS-5.1zzzzzzz212: phí / uy tín / định giá cũng có khối ở phía mua
             system += ((uu_tien + KHOI_MOT_UU_TIEN) if uu_tien else "") + khoi_xung_ho(customer_pronoun, conv.assistant.name, _xung_ho_doan(conv))   # một nguồn xưng hô cả hai phía (SRS-5.1zzzzzzz86)
@@ -5382,7 +5388,7 @@ class Engine:
         system += khoi_so_dang_nhan(so_luot == SO_TU_VAN,   # SRS-5.1zzzzzzz417: số đang nhắn là dữ kiện của lượt đọc ý
                                     ("tìm mua / thuê" if conv.role == "buyer" else "gửi bán / cho thuê") if doi else None,
                                     mo_lai=_mua_cu_mo_lai(conv))   # SRS-5.1zzzzzzz461
-        if conv.listing_proposed:
+        if conv.listing_proposed and conv.role != "buyer":   # chủ nhà đang nói chuyện MUA: "ok" không phải duyệt tin (SRS-5.1zzzzzzz560)
             # Duyệt bản nháp đọc theo TRẠNG THÁI, không theo vị trí tin (SRS-5.1zzzzzzz87): chat chị N. 20/10 — bot tự hỏi "xác nhận
             # giúp em bản tin đã ổn" thì tin ngay trước không còn là bản nháp, "ổn" / "ok" bị bỏ trống, bot hỏi lại mãi.
             system += ("\nTRẠNG THÁI: bot ĐÃ gửi bản tin nháp của căn đang nói. Các tin bot gửi sau đó (nhắc xem bản tin, hỏi xác "
@@ -5399,10 +5405,12 @@ class Engine:
                 conv.can_mua = self._can_goi_y(conv)
             system += (khoi_can_lap_viec(conv.can_mua) + KHOI_VAI_MUA_LAP_VIEC   # SRS-5.1zzzzzzz294: không dặn cách nói ở lượt đọc ý
                        + khoi_nhu_cau(conv.buyer_lead, conv.nhu_cau_khac))
-        elif conv.role != "buyer" and getattr(kho, "cau_hoi_cho_nguoi_ban", None) is not None:
+            if getattr(kho, "lich_xem_cua", None) is not None:   # SRS-5.1zzzzzzz560: AI thấy giờ đang ghi mới ghi được giờ đầy đủ khi khách đổi
+                system += khoi_lich_lap_viec(kho.lich_xem_cua(conv.user_key))
+        if getattr(kho, "cau_hoi_cho_nguoi_ban", None) is not None:   # mọi vai: chủ nhà đang tìm mua vẫn trả lời câu hỏi về căn mình (SRS-560)
             with _do(conv, "kho_doc"):
                 conv.cau_hoi_cho = kho.cau_hoi_cho_nguoi_ban(conv.user_key)
-            system += khoi_cau_hoi_cho(conv.cau_hoi_cho)
+            system += khoi_cau_hoi_cho(conv.cau_hoi_cho, conv.role == "buyer")
         if conv.role != "buyer":
             # SRS-5.1zzzzzzz476 (LQC đợt 1): giờ hiện tại để AI quy "chiều nay", "mai" ra giờ hẹn; lời hẹn còn treo để AI biết chủ đã làm xong chưa.
             from .lqc import hen_dang_treo
@@ -5523,7 +5531,8 @@ class Engine:
         # chủ nhà rồi", và tin nhắc xin ảnh của người bán gửi nhầm cho người đang đi xem nhà. Nay: ý định "buy" sang vai mua (trừ lúc đang
         # chờ khách duyệt bản nháp / xác nhận ẩn tin — câu nói đó thuộc việc bán), "sell" sang vai bán, lượt mơ hồ ở lại vai mua nếu đang
         # ở đó. Tin / rổ hàng của phía bán và hồ sơ nhu cầu phía mua đều giữ nguyên, chỉ vai của lượt đổi.
-        dang_giua_viec_ban = bool(conv.listing_proposed or conv.pending_destructive)
+        # SRS-5.1zzzzzzz560: `listing_proposed` còn bật sau khi tin đã đăng — dùng nó thì chủ nhà có tin không bao giờ vào được vai mua.
+        dang_giua_viec_ban = bool(cho_duyet_ban_nhap(conv) or conv.pending_destructive)
         if intent not in ("buy", "sell") and not has_seller_context and conv.role != "buyer" and self._go_ma_can_dang_hien(conv):
             # SRS-5.1zzzzzzz273 (bắn thử ban-thu-kiem H 29/10): khách mới nhắn số ký gửi "căn #SEED0040 trần cao bao nhiêu" — model lúc ra
             # "buy", lúc không; không ra thì lượt đi nhánh bán ("nhà phố hay chung cư?"), câu hỏi không tới ai. Lưới đỡ bằng DỮ LIỆU: mã tin
@@ -6046,7 +6055,7 @@ class Engine:
         return giu, bo
 
     def _can_goi_y(self, conv: Conversation) -> list[dict]:
-        """Căn gợi ý cho khách mua, bỏ căn khách đã chê (SRS-5.1zzzzzzz175) — MỘT cửa cho cả lượt lập thao tác lẫn lượt trả lời."""
+        """Căn gợi ý cho khách mua, bỏ căn khách đã chê / chính khách rao (SRS-5.1zzzzzzz175, 560) — MỘT cửa cho cả lượt lập thao tác lẫn lượt trả lời."""
         kho = self._convstore
         lay = getattr(kho, "can_khong_hop", None)
         return kho.can_phu_hop(conv.buyer_lead, loai_tru=lay(conv.user_key) if lay is not None else None)
@@ -6134,7 +6143,7 @@ class Engine:
             kq = kho.tra_du_an(ten_tim)
             if kq.get("khop") in ("ro", "gan") and isinstance(kq.get("du_an"), dict) and getattr(kho, "can_trong_du_an", None) is not None:
                 thue = getattr(conv.buyer_lead, "loai_giao_dich", "mua") == "thue"
-                can_da = kho.can_trong_du_an(str(kq["du_an"].get("id") or ""), thue=thue)
+                can_da = kho.can_trong_du_an(str(kq["du_an"].get("id") or ""), thue=thue, user_key=conv.user_key)
                 if conv.buyer_lead is not None:   # nhớ qua lượt: câu hỏi sau về "dự án đó" đi tới chủ nhà trong dự án (mục 7)
                     conv.buyer_lead.fields["_du_an_id"] = str(kq["du_an"].get("id") or "")
                     conv.buyer_lead.fields["_du_an_ten"] = str(kq["du_an"].get("name") or "")
@@ -6154,6 +6163,9 @@ class Engine:
             # lời bot gần nhất. Bản trước chỉ nhận mã AI đọc ra, nên "xem thử thứ 7 được không" sau tin báo căn mới không ghi được lịch.
             ma = self._ma_can_bot_vua_nhac(conv)
             mo_ho = [] if ma else self._ma_link_gan_nhat(conv)   # lời bot vừa nhắc ≥ 2 căn, khách không nói căn nào
+            if not ma and not mo_ho and mua.get("hen_xem") and getattr(kho, "lich_xem_cua", None) is not None:
+                lich = kho.lich_xem_cua(conv.user_key)   # "đổi sang 5h chiều nhé": khách chỉ có một lịch thì là căn đó (SRS-5.1zzzzzzz560)
+                ma = [str(lich[0].get("listing_code") or "")] if len(lich) == 1 else []
         else:
             mo_ho = []
         nhac = kho.can_theo_ma(ma) if ma else []
@@ -6184,6 +6196,20 @@ class Engine:
             viec.append("khách KHÔNG muốn nhận tin tự động báo căn mới: hệ thống ĐÃ TẮT — nói ngắn là em không gửi tin báo căn nữa, khách cần "
                         "thì nhắn em bất cứ lúc nào; KHÔNG hỏi lý do, KHÔNG nài" if mua["ngung_bao"] == "tat" else
                         "khách xin được báo khi có căn mới: hệ thống ĐÃ BẬT — nói ngắn có căn hợp nhu cầu em nhắn liền (trong giờ 8–21h)")
+        huy = mua.get("huy_hen") or []
+        sach = lambda ds: {str(m).strip().lstrip("#").upper() for m in ds}   # noqa: E731
+        if bid and huy and not (mua.get("hen_xem") and sach(huy) <= sach(ma)):   # huỷ + hẹn lại cùng căn = đổi giờ, `ghi_hen_xem` lo
+            try:
+                da_huy, lich = kho.huy_hen_xem(bid, huy)
+            except Exception as e:  # noqa: BLE001
+                log.warning("huy_hen_xem lỗi: %s", e)
+                viec.append("khách muốn huỷ lịch xem nhưng em CHƯA huỷ được (lỗi hệ thống): nói thật, nhờ khách nhắn lại sau ít phút")
+            else:
+                viec.append("ĐÃ HUỶ lịch xem " + ", ".join(f"#{v.get('listing_code')} ({v.get('time_text') or '?'})" for v in da_huy) + " và đã báo người phụ "
+                            "trách: nói ngắn đã huỷ, KHÔNG hỏi lý do, KHÔNG nài" if da_huy else
+                            "khách muốn huỷ lịch xem mà đang có nhiều lịch (" + "; ".join(f"#{v.get('listing_code')} {v.get('time_text') or ''}" for v in lich)
+                            + "): hỏi MỘT câu ngắn huỷ lịch nào; em CHƯA huỷ gì" if lich else
+                            "khách muốn huỷ lịch xem nhưng hệ thống KHÔNG có lịch nào còn hiệu lực: nói thật ngắn gọn")
         # SRS-5.1zzzzzzz175: khách chê căn → ghi `interests` khong_hop + lý do nguyên văn; không gợi / không báo lại căn đó.
         khong_hop = mua.get("khong_hop") is True
         if khong_hop:
@@ -6257,7 +6283,7 @@ class Engine:
             pid = str((conv.buyer_lead.fields if conv.buyer_lead else {}).get("_du_an_id") or "")
             ten = str((conv.buyer_lead.fields if conv.buyer_lead else {}).get("_du_an_ten") or "")
             if pid:
-                trong = can_da or (kho.can_trong_du_an(pid) if getattr(kho, "can_trong_du_an", None) is not None else [])
+                trong = can_da or (kho.can_trong_du_an(pid, user_key=conv.user_key) if getattr(kho, "can_trong_du_an", None) is not None else [])
                 if trong and kho.ghi_hoi_chu_nha(bid, trong[0], hoi_da):
                     viec.append(f"chuyển câu \"{hoi_da}\" về dự án {ten} cho chủ nhà có căn #{trong[0].get('code')} trong dự án — báo khách MỘT "
                                 "lần là đã chuyển, chủ nhà trả lời thì hệ thống tự nhắn, không hứa giờ")
@@ -6282,10 +6308,11 @@ class Engine:
         # (bản trước so ở đây lần hai, sau `_loc_viec_mua`, nên câu AI sửa chính tả / diễn lại vẫn bị bỏ).
         if not khong_hop and (mua.get("quan_tam") is True or hen or hoi) and kho.ghi_quan_tam(bid, [c["code"] for c in nhac if c.get("code")]):
             viec.append("ghi khách quan tâm căn " + ", ".join(f"#{c.get('code')}" for c in nhac))
-        da_hen = [c for c in (dich if hen else []) if kho.ghi_hen_xem(bid, c, hen)]
+        kq_hen = {c["id"]: kho.ghi_hen_xem(bid, c, hen) for c in (dich if hen else [])}
+        da_hen = [c for c in dich if kq_hen.get(c.get("id"))]
         conv.y_luot["_da_ghi_hen_xem"] = {c.get("id") for c in da_hen}   # SRS-292: vòng agent không ghi lại căn này
         if da_hen:
-            viec.append(f"ghi lịch hẹn xem {', '.join(ten(c) for c in da_hen)} ({hen}) — chờ xác nhận với chủ nhà rồi báo lại khách; nói rõ căn nào "
+            viec.append(f"{'ĐỔI GIỜ' if 'doi' in kq_hen.values() else 'ghi'} lịch hẹn xem {', '.join(ten(c) for c in da_hen)} ({hen}) — chờ xác nhận với chủ nhà rồi báo lại khách; nói rõ căn nào "
                         "(loại + đường) để khách thấy đúng căn")
             if lead is not None and not lead.fields.get("_da_xin_sdt") and not sdt:
                 # Xin số MỘT lần (cờ ở hồ sơ nhu cầu, qua khởi động lại vẫn nhớ); khách không muốn thì thôi, không ép, không hứa gì thêm.
