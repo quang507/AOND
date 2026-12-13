@@ -18,7 +18,7 @@ on:
       site_url:
         description: Site URL của web
         type: string
-        default: https://aioinhadat.vercel.app
+        default: https://aond.vercel.app
 
 env:
   PROJECT_REF: rqxmmqmctpklqcmbfxuj

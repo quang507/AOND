@@ -16,7 +16,9 @@ download endpoint first. Google Photos has no such direct path — those stay at
 """
 from __future__ import annotations
 
+import contextvars
 import http.client
+import io
 import ipaddress
 import re
 import socket
@@ -135,11 +137,10 @@ def _filename_from_headers(headers) -> str:
 
 
 def _is_blocked_ip(ip: str) -> bool:
+    # SRS-5.1zzzzzzz561: chỉ cho địa chỉ công khai — dải CGNAT 100.64.0.0/10 (Tailscale, có máy 146) không `is_private` nên trước đây lọt.
     addr = ipaddress.ip_address(ip)
-    return (
-        addr.is_private or addr.is_loopback or addr.is_link_local
-        or addr.is_reserved or addr.is_multicast or addr.is_unspecified
-    )
+    addr = getattr(addr, "ipv4_mapped", None) or addr
+    return not addr.is_global or addr.is_multicast or addr.is_reserved
 
 
 def normalize_media_url(url: str) -> str:
@@ -211,6 +212,7 @@ def fetch_raw(url: str, *, max_bytes: int = 10 * 1024 * 1024, timeout: float = D
     opener = _mo_an_toan()
     req = urllib.request.Request(url, headers={"User-Agent": user_agent, "Accept-Language": "vi-VN,vi;q=0.9"})
     het_han = time.monotonic() + _han_tong(timeout, max_bytes)
+    dau = _HET_HAN.set(het_han)
     try:
         with opener.open(req, timeout=timeout) as resp:
             media_type = (resp.headers.get_content_type() or "").lower()
@@ -219,6 +221,8 @@ def fetch_raw(url: str, *, max_bytes: int = 10 * 1024 * 1024, timeout: float = D
         raise
     except Exception as e:
         raise FetchError(f"Không tải được link: {e}") from e
+    finally:
+        _HET_HAN.reset(dau)
     if len(data) > max_bytes:
         raise FetchError(f"Tệp quá lớn (>{max_bytes // (1024 * 1024)}MB).")
     return data, media_type
@@ -250,7 +254,7 @@ def _tao_ket_noi_cong_khai(address, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, sour
         s = socket.socket(fam, kieu, proto)
         try:
             if timeout is not socket._GLOBAL_DEFAULT_TIMEOUT:
-                s.settimeout(timeout)
+                s.settimeout(_con_han(timeout))
             if source_address:
                 s.bind(source_address)
             s.connect(dia_chi)
@@ -261,13 +265,57 @@ def _tao_ket_noi_cong_khai(address, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, sour
     raise loi or OSError(f"không kết nối được {host}")
 
 
+# SRS-5.1zzzzzzz561: hạn tổng của SRS-544 chỉ tính phần THÂN — máy chủ nhỏ giọt dòng tiêu đề, hay chuỗi chuyển hướng chậm, vẫn giữ luồng và
+# khoá lượt của khách. Mốc của lần tải đặt ở `_HET_HAN`; mọi lần nối / đọc socket (tiêu đề, thân, từng bước chuyển hướng) đều tính vào đó.
+_HET_HAN: contextvars.ContextVar[float | None] = contextvars.ContextVar("het_han_tai", default=None)
+
+
+def _con_han(timeout: float | None) -> float | None:
+    het = _HET_HAN.get()
+    if het is None:
+        return timeout
+    con = het - time.monotonic()
+    if con <= 0:
+        raise FetchError("Link tải quá chậm — em dừng tải.")
+    return con if timeout is None else min(timeout, con)
+
+
+class _DocSocket(io.RawIOBase):
+    def __init__(self, sock: socket.socket):
+        super().__init__()
+        self._sock, self._raw, self._han = sock, sock.makefile("rb", buffering=0), sock.gettimeout()
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, b) -> int | None:
+        self._sock.settimeout(_con_han(self._han))
+        return self._raw.readinto(b)
+
+    def close(self) -> None:
+        if not self.closed:
+            self._raw.close()
+        super().close()
+
+
+class _PhanHoi(http.client.HTTPResponse):
+    def __init__(self, sock, *a, **kw):
+        super().__init__(sock, *a, **kw)
+        self.fp.close()
+        self.fp = io.BufferedReader(_DocSocket(sock))
+
+
 class _KetNoiHTTP(http.client.HTTPConnection):
+    response_class = _PhanHoi
+
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
         self._create_connection = _tao_ket_noi_cong_khai
 
 
 class _KetNoiHTTPS(http.client.HTTPSConnection):
+    response_class = _PhanHoi
+
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
         self._create_connection = _tao_ket_noi_cong_khai
@@ -303,6 +351,7 @@ def fetch_media(
     opener = _mo_an_toan()
     req = urllib.request.Request(url, headers={"User-Agent": "AOND/1.0"})
     het_han = time.monotonic() + _han_tong(timeout, max_bytes)
+    dau = _HET_HAN.set(het_han)
     try:
         with opener.open(req, timeout=timeout) as resp:
             declared = (resp.headers.get_content_type() or "").lower()
@@ -312,6 +361,8 @@ def fetch_media(
         raise
     except Exception as e:  # urllib raises many error types
         raise FetchError(f"Không tải được link: {e}") from e
+    finally:
+        _HET_HAN.reset(dau)
     # Trust the declared type only if it's allowed; otherwise sniff the magic bytes — Drive
     # serves real PDFs/images as 'application/octet-stream', so the header alone would reject.
     media_type = declared if declared in ALLOWED_TYPES else (sniff_media_type(data) or "")

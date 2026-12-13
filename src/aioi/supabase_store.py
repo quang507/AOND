@@ -176,6 +176,7 @@ def loai_tu_db(loai_db: str | None, boc_tach: dict[str, Any] | None = None) -> s
 # status — khách nói "bán rồi / ngưng rao" chỉ đổi trong bộ nhớ, web vẫn hiện tin.
 TRANG_THAI_SANG_DB = {"đã bán": "da_chot", "đã cho thuê": "da_chot", "đã cọc": "da_coc",
                       "dừng bán": "an", "không rao": "an", "thôi đăng ký": "an"}
+LICH_SU_TOI_DA = 1000   # số tin nạp lại sau khi lõi khởi động lại (trần một lần đọc của PostgREST)
 DB_SANG_TRANG_THAI = {"da_chot": "đã bán", "da_coc": "đã cọc", "an": "không rao"}
 _DB_DANG_HIEN = ("dang_ban", "dang_quan_tam", "da_coc")
 
@@ -1082,7 +1083,7 @@ class SupabaseConversationStore(KhoNguoiMua):
             hang.join()
         self._save(conv)
 
-    def _save(self, conv: Conversation) -> None:
+    def _save(self, conv: Conversation, lan_hai: bool = False) -> None:
         """Persist conversation, listings, and leads into Supabase."""
         # Always mirror into local fallback first if configured for backup/safety
         if self.fallback:
@@ -1116,7 +1117,8 @@ class SupabaseConversationStore(KhoNguoiMua):
             lid_dang_noi = None
             # Khách MUA không có tin rao: căn mồi rỗng Listing() mọi hội thoại mở ra không được thành một dòng `listings`
             # (bắn thử 19/10, SRS-5.1zzzzzzz71). Việc của khách mua ghi qua KhoNguoiMua.
-            for li in ([] if getattr(conv, "role", None) == "buyer" else conv.listings):
+            def ghi_can(li: Any) -> None:
+                nonlocal lid_dang_noi
                 # Ô riêng của chủ (SRS-5.1zzzzzzz116: lý do bán, người đứng tên, giờ xem, chìa khoá) không vào `boc_tach` — cột đó
                 # đọc công khai qua API với tin đang bán — mà vào bảng `listing_noi_bo` (chỉ admin) sau khi có id tin.
                 fields = {k: v for k, v in li.prop.fields.items() if k not in O_NOI_BO and k != "_ma_tin"}
@@ -1188,7 +1190,7 @@ class SupabaseConversationStore(KhoNguoiMua):
                 # tin rỗng `cho_thong_tin` (23/10: 4 dòng rỗng `chua_ro` của 4 người chỉ chào, kể cả khách mua). Dòng đã có thì vẫn cập nhật.
                 co_o_that = bool(li.prop.loai_hinh) or any(v for k, v in fields.items() if not k.startswith("_"))
                 if not existing and not co_o_that:
-                    continue
+                    return
                 if existing:
                     lid = existing[0]["id"]
                     # Admin đã sửa tay ô nào trên CRM (nguồn = admin, SRS-5.1zzzzzzz89) thì lượt chat sau KHÔNG ghi đè ô đó — trước
@@ -1216,7 +1218,7 @@ class SupabaseConversationStore(KhoNguoiMua):
                     elif gia_chot and existing[0].get("status") == "da_chot":
                         self.cap_nhat_gia_chot(lid, gia_chot)
                 elif ngoai_vung:
-                    continue
+                    return
                 else:
                     # Tin tạo từ chat chỉ lên web khi khách đồng ý bản nháp (trigger listings_quyet_dinh_dang_tin đọc
                     # can_chu_duyet + chu_duyet_at; SRS-5.1zzzzzzz47). Admin / Excel tạo tin thì cờ này false như cũ.
@@ -1234,12 +1236,28 @@ class SupabaseConversationStore(KhoNguoiMua):
                     if li.listing_id == getattr(conv, "active_listing_id", None):
                         lid_dang_noi = lid
 
+            # SRS-5.1zzzzzzz561: mỗi căn một try — bản trước căn đầu lỗi là mọi căn sau không xuống DB.
+            for li in ([] if getattr(conv, "role", None) == "buyer" else conv.listings):
+                try:
+                    ghi_can(li)
+                except Exception as e:  # noqa: BLE001
+                    if not lan_hai and isinstance(e, urllib.error.HTTPError) and e.code == 409:
+                        raise
+                    log.error("Ghi căn %s lỗi: %s", li.listing_id[:8], e)
+                    self._ghi_so_loi("supabase save", f"căn {li.listing_id[:8]}: {type(e).__name__}: {e}")
+
             # 3. Căn đang nói tới → sellers.active_listing_id, để khởi động lại (mỗi lần khởi động lại lõi) không quay về căn đầu tiên.
             if lid_dang_noi and self._active_da_ghi.get(seller_id) != lid_dang_noi:
                 self._patch(f"sellers?id=eq.{seller_id}", {"active_listing_id": lid_dang_noi})
                 self._active_da_ghi[seller_id] = lid_dang_noi
 
         except Exception as e:
+            if not lan_hai and isinstance(e, urllib.error.HTTPError) and e.code == 409:
+                # SRS-5.1zzzzzzz561: id người bán / hội thoại trong cache đã bị xoá ở chỗ khác (CRM, "hello" ở bản kho kia) → khoá ngoại 409 mãi
+                # tới lúc khởi động lại. Bỏ cache, tìm / tạo lại, ghi lại một lần — như `ghi_luot_chat` (SRS-5.1zzzzzzz84).
+                self._seller_cache.pop(conv.user_key, None)
+                self._conv_cache.clear()
+                return self._save(conv, lan_hai=True)
             log.error("Failed to save conversation to Supabase: %s", e)
             # SRS-5.1zzzzzzz83: ghi hỏng mà chỉ có journal là im lặng (tin cho thuê mất suốt mà không ai thấy) → sổ lỗi.
             self._ghi_so_loi("supabase save", f"{type(e).__name__}: {e}")
@@ -1476,7 +1494,11 @@ class SupabaseConversationStore(KhoNguoiMua):
         hoi = self._tim_hoi_thoai(None, bs[0]["id"])
         if not hoi:
             return []
-        return self._lich_su(self._get(f"messages?conversation_id=eq.{hoi['id']}&order=created_at.asc"))
+        return self._lich_su(self._tin_gan_nhat(hoi["id"]))
+
+    def _tin_gan_nhat(self, conv_id: str) -> list[dict]:
+        """SRS-5.1zzzzzzz561: PostgREST trả tối đa 1.000 dòng — xếp tăng dần thì hội thoại dài chỉ nạp được đoạn CŨ. Lấy đoạn mới nhất rồi đảo lại."""
+        return self._get(f"messages?conversation_id=eq.{conv_id}&order=created_at.desc,seq.desc&limit={LICH_SU_TOI_DA}")[::-1]
 
     def _conv_tu_phien_mua(self, user_key: str, mua: list) -> Any:
         """Hội thoại của khách chỉ đi mua: lịch sử từ Supabase, hồ sơ nhu cầu / xưng hô / chế độ test từ SQLite (Supabase không có cột đó)."""
@@ -1602,8 +1624,12 @@ class SupabaseConversationStore(KhoNguoiMua):
                 listings.append(li)
 
             # 4. Load messages for history
-            history_rows = self._get(f"messages?conversation_id=eq.{conv_id}&order=created_at.asc") if conv_id else []
+            history_rows = self._tin_gan_nhat(conv_id) if conv_id else []
             history = self._lich_su(history_rows)
+            if cu and len(history_rows) >= LICH_SU_TOI_DA:   # phần đầu bị cắt → mốc bắt đầu của từng căn lùi theo
+                lech = max(0, len(cu.history) - len(history))
+                for li in listings:
+                    li.history_start = max(0, li.history_start - lech)
 
             # 5. Reconstruct Conversation
             ids = [li.listing_id for li in listings]

@@ -4,7 +4,7 @@ Serves:
   - POST /message: native AOND API
   - POST /chat-reply: full compatibility endpoint with Zalo Bridge (zca-js) from Nhadat.cc
   - POST /trigger-followup/{user_key}: test/trigger immediate inactivity follow-up
-Run: uvicorn aioi.server:app --reload --port 8000
+Run: uvicorn aioi.server:app --reload --port 8010
 """
 from __future__ import annotations
 
@@ -31,7 +31,8 @@ from .drive import khoa_drive, make_folder_namer, make_resolver
 from .dia_danh import TraDiaDanh
 from .giao_lo import dia_ban_tu_nga_tu
 from .han_muc import HanMuc
-from .engine import Engine, SqliteConversationStore, cho_duyet_ban_nhap
+from .engine import MAX_SEND_BYTES, Engine, SqliteConversationStore, cho_duyet_ban_nhap
+from .fetch import FetchError
 from .followup import SAU_DANG_NHAC_GIAY, con_xin_anh_sau_dang, followup_manager
 from .llm import build_provider
 from .projects import SqliteProjectStore, SupabaseProjectStore
@@ -285,27 +286,36 @@ def _cau_theo_khach(uk: str, khoa: str) -> str:
 THU_LAI_SAU = 20
 
 
-def _gui_bridge(user_key: str, text: str, photos: list[str] | None = None) -> dict:
+def _gui_bridge(user_key: str, text: str, photos: list[str] | None = None, ma: str | None = None) -> dict:
     """Gửi một tin chủ động qua bridge (cùng cổng /send bộ nhắc 5 phút dùng). `photos`: link ảnh https gửi kèm sau chữ (SRS-5.1zzzzzzz151).
-    Trả phản hồi của bridge (`anh_da_gui` = số ảnh đã đi)."""
+    Trả phản hồi của bridge (`anh_da_gui` = số ảnh đã đi). `ma`: khoá chống gửi đúp (SRS-5.1zzzzzzz561) — cùng `ma` trong 2 giờ thì bridge chỉ
+    gửi một lần; nơi gọi có gửi lại ở lượt sau (gui_nhac) phải truyền `ma` cố định."""
     import json
     import urllib.request
+    import uuid
     from .engine import SO_TU_VAN
     from .followup import BRIDGE_SEND_URL, BRIDGE_SEND_URL_TU_VAN
     # SRS-5.1zzzzzzz210: tin chủ động cho khách (báo căn mới, lượt thử lại) đi đúng số Zalo khách đang nhắn — số tư vấn hay số ký gửi. Tin nhắc
     # người bán (followup.py) và tin nội bộ (bridge kéo escalation-feed) vẫn đi số ký gửi (chủ dự án 26/10).
     url = BRIDGE_SEND_URL_TU_VAN if _engine.conversation(user_key).so_nhan == SO_TU_VAN else BRIDGE_SEND_URL
-    goi = {"threadId": user_key, "message": text}
+    goi = {"threadId": user_key, "message": text, "id": ma or uuid.uuid4().hex}
     if photos:
         goi["photos"] = photos
     # Ảnh được tải rồi gửi từng tấm (mỗi tấm tới 15 s) — hạn chờ dài hơn tin chữ thuần.
     req = urllib.request.Request(url, data=json.dumps(goi).encode("utf-8"),
                                  headers={"Content-Type": "application/json", **khoa_noi_bo.dau_gui()})
-    with urllib.request.urlopen(req, timeout=10 + 20 * len(photos or [])) as resp:
+    for lan in (1, 2):
         try:
-            return json.loads(resp.read().decode("utf-8")) or {}
-        except ValueError:
-            return {}
+            with urllib.request.urlopen(req, timeout=10 + 20 * len(photos or [])) as resp:
+                than = resp.read()
+            break
+        except OSError as e:   # quá giờ chờ: hỏi lại đúng `id` đó — tin đã đi thì bridge báo xong, không gửi lần hai
+            if lan == 2 or not isinstance(getattr(e, "reason", e), TimeoutError):
+                raise
+    try:
+        return json.loads(than.decode("utf-8")) or {}
+    except ValueError:
+        return {}
 
 
 def _xung_ho_khach(zalo_id: str) -> tuple[str, str | None]:
@@ -438,8 +448,8 @@ def _nguoi_that_noi(user_key: str, text: str, ten: str | None = None, vai: str |
 GUI_NHAC_CHU_KY_GIAY = int(os.environ.get("GUI_NHAC_CHU_KY_GIAY", "60"))
 
 
-def _gui_nhac_mot(zalo_id: str, text: str) -> bool:
-    _gui_bridge(zalo_id, text)   # ném lỗi khi bridge không nhận → gui_nhac đếm hụt
+def _gui_nhac_mot(zalo_id: str, text: str, ma: str | None = None) -> bool:
+    _gui_bridge(zalo_id, text, ma=ma)   # ném lỗi khi bridge không nhận → gui_nhac đếm hụt
     return True
 
 
@@ -447,14 +457,14 @@ def _gui_boa(viec: str):
     """`_gui_nhac_mot` kèm tin phụ `$$$$$ [BOA — việc]` gửi trước (giai đoạn test, SRS-5.1zzzzzzz515). Tin phụ hụt thì bỏ qua — tin thật vẫn đi."""
     from . import che_do_test
 
-    def gui(zalo_id: str, text: str) -> bool:
+    def gui(zalo_id: str, text: str, ma: str | None = None) -> bool:
         nhan = che_do_test.nhan_boa(viec)
         if nhan:
             try:
-                _gui_bridge(zalo_id, nhan)
+                _gui_bridge(zalo_id, nhan, ma=f"{ma}-nhan" if ma else None)
             except Exception:  # noqa: BLE001
                 pass
-        return _gui_nhac_mot(zalo_id, text)
+        return _gui_nhac_mot(zalo_id, text, ma)
     return gui
 
 
@@ -469,6 +479,59 @@ def _ghi_loi_khach(user_key: str, text: str) -> None:
                 _engine._convstore.save(conv)
             except Exception as e:  # noqa: BLE001
                 _so_loi.ghi_loi("nguoi that noi", f"lưu lời khách hụt: {type(e).__name__}"[:200])
+
+
+def _tep_khach(payload: ZaloBridgePayload) -> list[str]:
+    ds = [*(payload.image_urls or []), payload.image_url, payload.file_url]
+    return list(dict.fromkeys(u.strip() for u in ds if isinstance(u, str) and u.strip()))
+
+
+def _chu_khach(payload: ZaloBridgePayload) -> str:
+    """Lời khách ghi CRM / lịch sử ở các nhánh bot im. SRS-5.1zzzzzzz561: trước đây ảnh chỉ còn "[Khách gửi tin nhắn]"."""
+    chu, n = (payload.text or "").strip(), len(_tep_khach(payload))
+    if n and "[Khách gửi" not in chu:
+        loai = ("tin nhắn thoại" if is_audio_file(payload.file_url or "", payload.file_name) else f"{n} tệp / ảnh" if payload.file_url
+                else f"{n} ảnh")
+        chu = f"{chu}\n[Khách gửi {loai}]".strip()
+    return chu or "[Khách gửi tin nhắn]"
+
+
+CAT_TEP_TOI_DA = 40   # mỗi căn: ảnh / tệp cất lúc bot im
+
+
+def _cat_tep(payload: ZaloBridgePayload) -> None:
+    """SRS-5.1zzzzzzz561: bot im (người thật giữ, nhường sân, vượt trần) thì tệp khách gửi vẫn được cất — chạy nền, KHÔNG gọi model. Chưa ai xem là ảnh
+    nhà hay sổ hồng nên vào kho RIÊNG, dấu `an` để không tính vào số ảnh của tin. Khách mua thì chỉ có dòng chữ ở CRM."""
+    uk = payload.external_user_id
+    urls = [u for u in _tep_khach(payload) if not is_audio_file(u, payload.file_name if u == (payload.file_url or "").strip() else None)]
+    if not urls or _engine._convstore is None or _engine._media_store is None or _engine.conversation(uk).role == "buyer":
+        return
+
+    def chay() -> None:
+        try:
+            tep, tong = [], 0
+            for u in urls[:CAT_TEP_TOI_DA]:
+                try:
+                    m = _engine._fetcher(u)
+                except FetchError:
+                    continue
+                tong += len(m.data)
+                if tong > MAX_SEND_BYTES:
+                    break
+                tep.append(m)
+            with _engine.khoa_luot(uk):
+                conv = _engine.conversation(uk)
+                can = conv.active
+                con = max(0, CAT_TEP_TOI_DA - sum(1 for r in can.media if r.get("an")))
+                refs, _ = _engine._upload_media(_engine._folder_for(can), tep[:con], rieng=True)
+                co = {r.get("path") for r in can.media}
+                can.media += [{**r, "an": "1"} for r in refs if r.get("path") not in co]
+                _engine._convstore.save(conv)
+            if len(refs) < len(urls):
+                _so_loi.ghi_loi("cat tep luc bot im", f"cất được {len(refs)}/{len(urls)} tệp khách gửi")
+        except Exception as e:  # noqa: BLE001
+            _so_loi.ghi_loi("cat tep luc bot im", f"hụt: {type(e).__name__}")
+    threading.Thread(target=chay, daemon=True, name="cat-tep").start()
 
 
 def _vai_giu_ket_noi(zalo_id: str) -> str | None:
@@ -864,17 +927,17 @@ def _chat_reply_that(payload: ZaloBridgePayload) -> ZaloBridgeResponse:
         _nguoi_that_noi(payload.external_user_id, (payload.text or "").strip(), zalo_name)
         return _dap_rong()
     if payload.chi_ghi_crm:   # SRS-5.1zzzzzzz545: bridge đang cho khách này nghỉ (trần lượt) — tin vẫn vào CRM cho admin đọc, không gọi model
-        sync_to_supabase_async(external_user_id=payload.external_user_id, incoming_text=(payload.text or "").strip()
-                               or "[Khách gửi tin nhắn]", bot_reply="", zalo_msg_id=payload.msg_id, user_name=zalo_name,
-                               nhan_luc=nhan_luc)
+        _cat_tep(payload)
+        sync_to_supabase_async(external_user_id=payload.external_user_id, incoming_text=_chu_khach(payload), bot_reply="",
+                               zalo_msg_id=payload.msg_id, user_name=zalo_name, nhan_luc=nhan_luc)
         return _dap_rong()
     giu = getattr(_engine._convstore, "dang_giu_hoi_thoai", None)
     if (giu is not None and giu(payload.external_user_id)) or _dang_nhuong_san(payload.external_user_id):
         followup_manager.cancel_followup(payload.external_user_id)
-        _ghi_loi_khach(payload.external_user_id, (payload.text or "").strip() or "[Khách gửi tin nhắn]")
-        sync_to_supabase_async(external_user_id=payload.external_user_id, incoming_text=(payload.text or "").strip()
-                               or "[Khách gửi tin nhắn]", bot_reply="", zalo_msg_id=payload.msg_id, user_name=zalo_name,
-                               nhan_luc=nhan_luc)
+        _ghi_loi_khach(payload.external_user_id, _chu_khach(payload))
+        _cat_tep(payload)
+        sync_to_supabase_async(external_user_id=payload.external_user_id, incoming_text=_chu_khach(payload), bot_reply="",
+                               zalo_msg_id=payload.msg_id, user_name=zalo_name, nhan_luc=nhan_luc)
         return ZaloBridgeResponse(reply="", replies=[], nhip_go=[], assistant_name="", captured=[], next_field=None,
                                   property_score=0.0, user_score=0.0, tier="", completeness=0.0)
 
@@ -896,9 +959,9 @@ def _chat_reply_that(payload: ZaloBridgePayload) -> ZaloBridgeResponse:
     # SRS-5.1zzzzzzz544 (audit ECC chat Zalo P1-2): đếm SAU các nhánh không gọi model (tin admin gõ tay, hội thoại admin đang giữ / nhường sân,
     # lượt chỉ thả cảm xúc) — bản trước đếm cả những lượt đó vào trần của khách.
     if not _han_muc.cho_phep(payload.external_user_id):
-        sync_to_supabase_async(external_user_id=payload.external_user_id, incoming_text=(payload.text or "").strip()
-                               or "[Khách gửi tin nhắn]", bot_reply="", zalo_msg_id=payload.msg_id, user_name=zalo_name,
-                               nhan_luc=nhan_luc)
+        _cat_tep(payload)
+        sync_to_supabase_async(external_user_id=payload.external_user_id, incoming_text=_chu_khach(payload), bot_reply="",
+                               zalo_msg_id=payload.msg_id, user_name=zalo_name, nhan_luc=nhan_luc)
         return ZaloBridgeResponse(reply="", replies=[], nhip_go=[], assistant_name="", captured=[], next_field=None,
                                   property_score=0.0, user_score=0.0, tier="", completeness=0.0)
 
