@@ -13,39 +13,16 @@
 //     `geocode-tick` gọi 10 phút một lần khi CÓ việc;
 //   - câu tra dựng ở `_shared/geocode.ts`: bỏ số nhà (toạ độ chỉ tới mức
 //     đường, đúng lời /ban-do hứa), thêm nấc không quận, nấc không dấu;
-//   - có toạ độ thì nạp điểm OSM trong 3 km (Overpass) vào bảng `tien_ich` và
-//     ghi `tien_ich_gan` — thứ chat-reply dùng để lọc "gần bệnh viện 1 km".
+//   - có toạ độ thì ghi `tien_ich_gan` từ kho `tien_ich` nạp sẵn (SRS-5.1zzzzzzz568,
+//     `nap_tien_ich_vung` mỗi tháng) — không gọi Overpass cho từng tin nữa.
 import { serviceClient } from "../_shared/claude.ts";
 import { congBiMat } from "../_shared/gate.ts";
 import {
-  cauOverpass, type DiemOsm, docDiemOsm, ganNhatMoiLoai, laTinhNgoai, queriesDuAn, queriesFor, trongVung,
-  trongVungQuan, viewboxQuan, type VungQuan, vungQuan,
+  laTinhNgoai, queriesDuAn, queriesFor, trongVung, trongVungQuan, viewboxQuan, type VungQuan, vungQuan,
 } from "../_shared/geocode.ts";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-// Máy chủ chính hay "too busy" (đo 11/09 từ máy văn phòng); gọi từ hạ tầng
-// Supabase thì chạy. Có máy phụ để một lần bận không làm trễ cả lượt.
-// Lượt chạy thật đầu tiên (11/09) cả hai máy đều hỏng: máy chính trả 406 (gọi
-// từ DB thì 504 "too busy"), máy phụ quá 35 s. Thêm máy thứ ba.
-// 14/10/2026 (SRS-5.1zzzzzzn): từ 09/10 CẢ BA máy hỏng mọi tick (overpass-api.de 406 từ
-// edge — chặn dải IP hạ tầng; private.coffee quá giờ / 500; mail.ru 504), project mới chưa
-// có tin nào nạp được tiện ích. Đo bằng pg_net từ chính DB 14/10: openstreetmap.fr trả 200
-// kèm dữ liệu TP.HCM (10 điểm quanh Cao Lỗ) — đặt lên ĐẦU để lượt thường không tốn 35 s
-// chờ máy đã biết hỏng; osm.ch trả 200 nhưng chỉ dữ liệu Thuỵ Sĩ (0 điểm), osm.jp lỗi
-// chứng chỉ, nchc.org.tw không phân giải được → không thêm. `bot/tests/tien-ich.mjs` soi danh sách.
-const OVERPASS = [
-  "https://overpass.openstreetmap.fr/api/interpreter",
-  "https://overpass-api.de/api/interpreter",
-  "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
-  "https://overpass.private.coffee/api/interpreter",
-];
 const CHAN_THOI_GIAN_MS = 110_000; // dưới wall-clock 150s; chạy lại là tiếp
-// 14/09/2026: chặn 110 s chỉ xét GIỮA hai tin — một tin vào bước tiện ích lúc 100 s
-// rồi thử ba máy Overpass × 35 s là 205 s, quá trần 150 s, cả lượt thành "Gateway
-// Timeout" (lượt 22:10 và 00:20 ngày 13–14/09; 7 tin rao mới nằm 20 phút không toạ
-// độ). Nay mọi lượt gọi ngoài chỉ được chờ tới hết ngân sách, và bước tiện ích
-// không bắt đầu khi còn dưới 20 s — tin đã có toạ độ, tick sau nạp tiếp.
-const TIEN_ICH_TOI_THIEU_MS = 20_000;
 
 type Viec = {
   id: string; location_raw: string | null; street: string | null; ward: string | null;
@@ -79,9 +56,9 @@ Deno.serve(async (req) => {
   }
 
   const cache = new Map<string, [number, number] | null>();
-  const osmCache = new Map<string, DiemOsm[] | null>();
-  let updated = 0, failed = 0, calls = 0, poi = 0, poiFail = 0;
+  let updated = 0, failed = 0, calls = 0, poi = 0;
   let lanNominatim = 0;
+  const loiMang: string[] = []; // gọi Nominatim hỏng vì mạng (không phải địa chỉ khó tra)
   const t0 = Date.now();
 
   // `vung`: quận cũ của tin → chỉ tìm trong hộp quanh quận đó (xem vungQuan).
@@ -106,7 +83,8 @@ Deno.serve(async (req) => {
         point = [Number(r.lat), Number(r.lon)];
       }
     } catch (e) {
-      await ghiLoi(`nominatim ${q} → ${loiChu(e)}`);
+      loiMang.push(`${q} → ${loiChu(e)}`);
+      return null; // không nhớ vào cache: tin sau cùng đường được thử lại
     }
     // Hộp chỉ là gợi ý cho Nominatim; kiểm lại bằng khoảng cách tới tâm quận.
     if (point && vung && !trongVungQuan(point[0], point[1], vung)) point = null;
@@ -114,45 +92,10 @@ Deno.serve(async (req) => {
     return point;
   };
 
-  const conLai = () => CHAN_THOI_GIAN_MS - (Date.now() - t0);
-  // 14/09/2026: mỗi máy Overpass hỏng từng là MỘT dòng bot_errors — sổ lỗi 14/09 có 4–5 dòng
-  // mỗi tick 10 phút ("overpass-api.de → HTTP 406", "private.coffee → Signal timed out"),
-  // và bot_health_tick đếm sổ đó để bắn 🩺 cho admin mỗi giờ. Máy công cộng quá tải là
-  // chuyện thường (đo cùng một request từ máy văn phòng: lúc 504 sau 10 s, lúc 200 sau 1,5 s)
-  // và việc chuyển máy / tick sau thử lại là ĐƯỜNG ĐI ĐÚNG THIẾT KẾ (CLAUDE.md §6). Nay chỉ
-  // console.log từng máy; sổ lỗi nhận MỘT dòng tổng khi cả lượt không nạp được tin nào.
-  const loiMay = new Map<string, number>();
-  /** null = cả ba máy hỏng; "het_gio" = hết ngân sách giữa chừng (không phải lỗi phía họ). */
-  const napOverpass = async (lat: number, lng: number): Promise<DiemOsm[] | null | "het_gio"> => {
-    const q = cauOverpass(lat, lng);
-    const hong = (base: string, ly_do: string) => {
-      const khoa = `${new URL(base).host} → ${ly_do}`;
-      loiMay.set(khoa, (loiMay.get(khoa) ?? 0) + 1);
-      console.log(`geocode-listings: overpass ${khoa} — thử máy kế`);
-    };
-    for (const base of OVERPASS) {
-      if (conLai() < 5_000) return "het_gio";
-      try {
-        // 23/10/2026 (SRS-5.1zzzzzzz152): gọi qua DB (`tra_overpass`, 20261023b) — gọi thẳng từ edge thì máy công cộng chặn dải IP
-        // (403 / 406 mỗi tick, sổ lỗi lặp), cùng nguyên nhân Nominatim 25/09 (FR-227). Từ DB cùng máy openstreetmap.fr trả 200.
-        const { data, error } = await db.rpc("tra_overpass", {
-          p_q: q, p_may: base, p_cho_giay: Math.ceil(Math.min(35_000, Math.max(1_000, conLai())) / 1000),
-        });
-        if (error) {
-          hong(base, error.message.slice(0, 80));
-          continue;
-        }
-        return docDiemOsm(data);
-      } catch (e) {
-        hong(base, loiChu(e));
-      }
-    }
-    return null;
-  };
-
   for (const row of (viec ?? []) as Viec[]) {
     if (Date.now() - t0 > CHAN_THOI_GIAN_MS) break;
     const luc = new Date().toISOString();
+    const loiTruoc = loiMang.length;
     let lat = row.lat, lng = row.lng, muc = row.toa_do_muc;
 
     // ── Bước 1: toạ độ ──
@@ -191,7 +134,9 @@ Deno.serve(async (req) => {
       }
       if (!point) {
         failed++;
-        await db.from("listings").update({ geocode_at: luc }).eq("id", row.id);
+        // Hỏng vì mạng thì lùi 11 giờ để thử lại sau ~1 giờ; địa chỉ khó tra thì 12 giờ.
+        const hen = loiMang.length > loiTruoc ? new Date(Date.now() - 11 * 3600e3).toISOString() : luc;
+        await db.from("listings").update({ geocode_at: hen }).eq("id", row.id);
         continue;
       }
       [lat, lng] = point;
@@ -211,46 +156,13 @@ Deno.serve(async (req) => {
       await db.from("listings").update({ tien_ich_gan: null, tien_ich_at: luc }).eq("id", row.id);
       continue;
     }
-    // Còn ít thời gian thì để bước tiện ích cho tick sau (tin_can_geocode nhặt lại
-    // tin có toạ độ mà chưa có tien_ich_at) — đừng mở một lượt Overpass sẽ bị cắt.
-    if (conLai() < TIEN_ICH_TOI_THIEU_MS) break;
-    // Các tin cùng đoạn đường (~100 m) dùng chung một lượt Overpass.
-    const khoa = `${lat.toFixed(3)},${lng.toFixed(3)}`;
-    let diem = osmCache.get(khoa);
-    if (diem === undefined) {
-      const nap = await napOverpass(lat, lng);
-      if (nap === "het_gio") break;
-      diem = nap;
-      osmCache.set(khoa, diem);
-      if (diem?.length) {
-        for (let i = 0; i < diem.length; i += 500) {
-          const { error } = await db.from("tien_ich").upsert(
-            diem.slice(i, i + 500).map((d) => ({ ...d, cap_nhat_at: luc })),
-            { onConflict: "osm_id" },
-          );
-          if (error) await ghiLoi(`upsert tien_ich → ${error.message}`);
-        }
-      }
-    }
-    if (!diem) {
-      poiFail++;
-      // Overpass công cộng hay quá tải (đo 11/09: 504 "too busy", 406) — lỗi
-      // phía họ, không phải địa chỉ khó tra. Lùi geocode_at 11 giờ để tick thử
-      // lại sau ~1 giờ, thay vì 12 giờ như một địa chỉ tra hỏng.
-      await db.from("listings")
-        .update({ geocode_at: new Date(Date.now() - 11 * 3600e3).toISOString() }).eq("id", row.id);
+    const { data: gan, error: gErr } = await db.rpc("tien_ich_gan_diem", { p_lat: lat, p_lng: lng });
+    if (gErr) {
+      await ghiLoi(`tien_ich_gan_diem ${row.id} → ${gErr.message}`);
       continue;
     }
-    await db.from("listings")
-      .update({ tien_ich_gan: ganNhatMoiLoai(lat, lng, diem), tien_ich_at: luc, geocode_at: luc })
-      .eq("id", row.id);
+    await db.from("listings").update({ tien_ich_gan: gan, tien_ich_at: luc, geocode_at: luc }).eq("id", row.id);
     poi++;
-  }
-  // Sự cố thật = cả lượt có tin cần nạp tiện ích mà KHÔNG tin nào nạp được (mọi máy hỏng).
-  // Một dòng tổng, không phải một dòng mỗi máy mỗi tin.
-  if (poiFail > 0 && poi === 0) {
-    await ghiLoi(`overpass: ${poiFail} tin không nạp được tiện ích, mọi máy hỏng — ${
-      [...loiMay].map(([k, n]) => `${k}${n > 1 ? ` ×${n}` : ""}`).join("; ")}`);
   }
 
   // ── Bước 3: toạ độ DỰ ÁN (mốc "gần Ehome 3"), chỉ bằng thời gian còn dư ──
@@ -280,10 +192,11 @@ Deno.serve(async (req) => {
     }
   }
 
+  if (loiMang.length) await ghiLoi(`nominatim: ${loiMang.length} lượt tra hỏng vì mạng — ${loiMang[0]}`);
+
   const { data: con } = await db.rpc("tin_can_geocode", { p_limit: 200 });
   return json({
-    updated, failed, api_calls: calls, tien_ich_nap: poi, tien_ich_hong: poiFail,
+    updated, failed, api_calls: calls, tien_ich_nap: poi,
     du_an: duAn, du_an_hong: duAnHong, con_viec: (con ?? []).length,
-    overpass_hong: Object.fromEntries(loiMay),
   });
 });

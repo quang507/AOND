@@ -91,7 +91,7 @@ flowchart TB
     CRON -->|http_post + x-bridge-secret| EF
     CRON --> DB
     CRON --> EMB
-    DB -->|tra_nominatim · tra_overpass| OSM
+    DB -->|tra_nominatim · nap_tien_ich_vung| OSM
     DB -->|canh_bao_ngoai| NTFY
     W -->|publishable key, RLS| DB
     W --> ST
@@ -125,12 +125,12 @@ Ba điều hay hiểu nhầm:
 | Tin thoại | Groq Whisper chép ra chữ trước khi vào lõi (`server.py`, `transcribe_voice_url`) |
 | DB | Supabase Postgres, RLS trên mọi bảng, trigger + RPC `security definer`, `pgvector`. Lõi đọc / ghi bằng `service_role` qua REST |
 | Serverless | 3 Edge Functions (Deno): `escalation-feed`, `geocode-listings`, `media-cleanup` (`§4`); `_shared/` còn `claude.ts`, `gate.ts`, `geocode.ts`, `tin_nhac.ts`, `extraction/` (`luat-tien.ts`, `luat-lien-he.ts`, `nhan.ts`, `ds-phuong.ts`, `tien-ich.ts`) |
-| Lịch / HTTP nội bộ | `pg_cron` + `pg_net` (`net.http_post`). Lịch nhắc tên trong repo: `nhung-tick`, `nhung-dia-danh-tick`, `nhung-luat-tick`, `geocode-tick`, `info-request-sla-tick` (chạy `info_request_sla_tick`), `bot-health-tick`, `media-cleanup-tick`, `don-du-lieu-thu`. Danh sách đủ ở SRS-5.3 |
+| Lịch / HTTP nội bộ | `pg_cron` + `pg_net` (`net.http_post`). Lịch nhắc tên trong repo: `nhung-tick`, `nhung-dia-danh-tick`, `nhung-luat-tick`, `geocode-tick`, `nap-tien-ich-tick`, `info-request-sla-tick` (chạy `info_request_sla_tick`), `bot-health-tick`, `media-cleanup-tick`, `don-du-lieu-thu`. Danh sách đủ ở SRS-5.3 |
 | Bí mật | `.env` lõi trên máy 146 (`C:\aond\aond_core\.env`: khoá Claude, Gemini `GEMINI_API_KEY`…`_4`, Groq, service_role, khoá nội bộ `AIOI_NOI_BO_KEY` SRS-5.1zzzzzzz400; đặt tay, `trien-khai-146.sh` không động tới; quyền tệp siết bằng `scripts/siet-acl-146.ps1`, SRS-5.1zzzzzzz399); Vault giữ `BRIDGE_SECRET` và khoá cho hàm DB, đọc qua `get_secret()` chỉ `service_role` |
 | Kho file | Supabase Storage (SRS-5.1zzzzzzz56): `listing-public/<uuid tin>/` (ảnh căn, công khai), `listing-private` (sổ đỏ, giấy tờ, PDF, tệp dự án; signed URL). SharePoint / OneDrive đã bỏ |
 | Web | Next.js 15 (App Router) + TypeScript + Tailwind 4, Bun, deploy Vercel từ root repo. Link bot gửi lấy từ `src/aioi/web.py` (`AIOI_SITE_URL`, mặc định `https://aond.vercel.app` — project Vercel mới từ 05/11/2026, SRS-5.1zzzzzzz383; `aioinhadat.com` / `nhadat.cc` chưa trỏ về web) |
 | Auth | Supabase Auth: Google OAuth + magic link email (NMG, admin, tài khoản B tự nguyện); không Zalo SSO |
-| Bản đồ | MapLibre `maplibre-gl` 6.13.0 + nền OpenFreeMap, nạp qua `napMapLibre()` (`lib/ban-do.ts`), gom cụm `lib/cum-ghim.ts` (SRS-5.1zzzzzzz206, SRS-5.1zzzzzzz217). Toạ độ tin: từ điển `duong` trước, rồi Nominatim qua rpc `tra_nominatim`; tiện ích quanh tin qua rpc `tra_overpass` (SRS-5.1zzzzzzz152, SRS-5.1zzzzzzz224) |
+| Bản đồ | MapLibre `maplibre-gl` 6.13.0 + nền OpenFreeMap, nạp qua `napMapLibre()` (`lib/ban-do.ts`), gom cụm `lib/cum-ghim.ts` (SRS-5.1zzzzzzz206, SRS-5.1zzzzzzz217). Toạ độ tin: từ điển `duong` trước, rồi Nominatim qua rpc `tra_nominatim`; tiện ích quanh tin từ kho `tien_ich` nạp sẵn mỗi tháng (SRS-5.1zzzzzzz224, SRS-5.1zzzzzzz568) |
 | Cảnh báo | ntfy.sh (`canh_bao_ngoai`), `bot_health_tick` đọc `net._http_response` (NFR-18) |
 | Quan trắc | `bot_errors` / `bot_health` / `bot_usage` / `bot_usage_model` + `/admin`; log lõi ghi tệp trong `C:\aond\logs` trên máy 146, đọc bằng `bot/tests/doc-log-loi.sh` qua ssh (TS-PROD-03, SRS-5.1zzzzzzz405); còi máy 146 báo lõi / bridge chết, Zalo văng phiên (SRS-5.1zzzzzzz402) |
 | Kiểm thử | `bun run kiem` (tsc, `kieu:bot`, build, `test:bot`, `test:rohang`, `truyvet`); bắn thử production bằng ID thử qua `bot/tests/ban-thu-*.sh`, chạy từ máy cá nhân ssh vào máy 146 (SRS-5.1zzzzzzz405, `docs/10`) |
@@ -526,7 +526,7 @@ Cả bốn: RLS, policy `*_admin_read`, ghi chỉ `service_role`. `bot_errors` l
 > `cat_truoc_phu_dinh`, `tim_phuong_theo_nghia`, `dia_danh_gan`, `duong_gan_duong`, `phuong_giao_hai_duong`, `tim_hem`, `them_nhan_tin`;
 > view `listing_missing_facts`, `job_suc_khoe`; hàm / view CTV (`ctv_sla_phut`, `chon_ctv`, `ctv_dang_ganh`, `ctv_ranks`) — SRS-5.1zzzzzzz238.
 > Hàm lõi Python gọi hiện nay: bảng RPC ở §4. Hàm mới đáng kể sau 08/10: `tim_nha`, `tim_dia_danh`, `tim_dieu_luat`, `tra_nominatim`,
-> `tra_overpass`, `tim_moc`, `ban_do_khung`, `admin_gui_tin`, `giao_lo_cua`, `chuan_dia_ban`, `o_boc_tach`, `la_id_thu`, `reset_nguoi_test`.
+> `nap_tien_ich_vung`, `tien_ich_gan_diem`, `tim_moc`, `ban_do_khung`, `admin_gui_tin`, `giao_lo_cua`, `chuan_dia_ban`, `o_boc_tach`, `la_id_thu`, `reset_nguoi_test`.
 
 `[nguồn: pg_proc + proacl, DB 04/09/2026]` Quyền: **SR** = chỉ `service_role`/`postgres`; **trig** = hàm trigger; **thuần** = ai cũng gọi được; **auth** = thêm `authenticated`; **anon** = mở cho web.
 
@@ -664,7 +664,7 @@ SRS-5.1zzzzzzz454), `_vong_hoi_sau_dang` (10 phút, `hoi_sau_dang.py`, SRS-5.1zz
 | Function | Vào | Việc | Ai gọi hợp lệ |
 |---|---|---|---|
 | `escalation-feed` | `{action: pull \| ack \| hut \| log \| qr, so_nhan}` | `pull`: trả việc `reminders(kind ∈ escalation, report)` kèm `text` soạn sẵn + đích, cờ `noi_bo`; số tư vấn nhận hàng rỗng. `ack`: đánh dấu đã gửi. `hut`: bridge gửi hụt → đếm lần, hẹn thử lại, 5 lần thì `dead` (SRS-5.1zzzzzzz276). `log`: ghi `bot_errors` hộ bridge. `qr`: trạng thái đăng nhập + ảnh QR vào `bridge_dang_nhap`. Mỗi lượt gõ cửa là nhịp tim bridge | bridge, header `x-bridge-secret` |
-| `geocode-listings` | `{}` | điền `lat/lng` (từ điển `duong` trước, rồi rpc `tra_nominatim`; mức đường, bỏ số nhà); tiện ích OSM trong 3 km qua rpc `tra_overpass` vào `tien_ich` + `listings.tien_ich_gan`; geocode dần `projects` | cron `geocode-tick` 10 phút, chỉ khi `tin_can_geocode` / `du_an_can_geocode` có việc |
+| `geocode-listings` | `{}` | điền `lat/lng` (từ điển `duong` trước, rồi rpc `tra_nominatim`; mức đường, bỏ số nhà); tiện ích trong 3 km từ kho `tien_ich` qua rpc `tien_ich_gan_diem` vào `listings.tien_ich_gan`; geocode dần `projects` | cron `geocode-tick` 10 phút, chỉ khi `tin_can_geocode` / `du_an_can_geocode` có việc |
 | `media-cleanup` | `{}` | xoá file trong `media_cleanup_queue` qua Storage API | cron `media-cleanup-tick` |
 
 [deprecated 28/10/2026 — gỡ 18/10/2026, SRS-5.1zzzzzzz31 / SRS-5.1zzzzzzz46] `chat-reply` (Edge Function TS), `zalo-webhook`,
@@ -773,6 +773,7 @@ hỏi còn bán, giữ kết nối, LQC sau đăng) do LÕI chạy vòng riêng 
 | `media-cleanup-tick` | `*/5 * * * *` | `media_cleanup_tick()` → `media-cleanup` chỉ khi có việc (FR-165 e) |
 | `media-chet-tick` | `0 * * * *` | `chon_viec_don_chet()` (FR-166 g) |
 | `geocode-tick` | `*/10 * * * *` | `geocode_tick()` → `geocode-listings` |
+| `nap-tien-ich-tick` | `40 19 * * *` | `nap_tien_ich_vung()` khi kho `tien_ich` quá 25 ngày (SRS-5.1zzzzzzz568) |
 | `nhung-tick` | `*/5 * * * *` | `nhung_tick()` — vector Gemini cho tin rao / dự án (FR-216 g) |
 | `nhung-dia-danh-tick` / `nhung-luat-tick` | `7-59/15 * * * *` / `12-59/15 * * * *` (`20261105a`) | `nhung_dia_danh_tick()` / `nhung_luat_tick()` — vector địa danh / điều luật |
 | `info-request-sla-tick` | `*/15 1-13 * * *` | `info_request_sla_tick()` (FR-173) |
@@ -842,6 +843,14 @@ lịch sử git hay `07-srs-luu-tru.md`. Muốn thêm một quyết định cứ
 ---
 
 Nhật ký sửa: chỉ giữ 10 mục mới nhất ở đây (mới nhất ở đầu, mỗi mục ≤ ~5 dòng); mục cũ hơn ở `docs/07-srs-luu-tru.md` — mã giữ nguyên, tìm bằng `grep -n "<mã> " docs/07*.md`. Bản đầy đủ của SRS-299…308 trước khi rút gọn (30/10): `git show 5c7d5ea:docs/07-srs.md`.
+
+### SRS-5.1zzzzzzz568 · Tiện ích quanh nhà nạp sẵn, không hỏi máy bản đồ từng tin (13/12/2026)
+
+- Lỗi gốc của "mọi máy hỏng": extension `http` chỉ chờ kết nối 1 giây, và RPC từ edge bị cắt ở 8 giây dù code ghi chờ 35 giây.
+- `nap_tien_ich_vung()` tải bệnh viện, trường, chợ, siêu thị, công viên của cả vùng nhận tin một lượt (~1 phút) vào `tien_ich`; cron mỗi đêm, chỉ
+  chạy khi kho quá 25 ngày. Máy hỏng hay trả thiếu dữ liệu thì giữ kho cũ, đêm sau thử lại.
+- Tin mới: `geocode-listings` gọi `tien_ich_gan_diem(lat, lng)` tính tại chỗ. Gỡ `tra_overpass` và phần đọc Overpass trong TypeScript.
+- `tra_nominatim` cùng lỗi: chờ kết nối 5 giây, tự dừng ở 7 giây; hỏng vì mạng thì thử lại sau 1 giờ, sổ lỗi một dòng mỗi lượt.
 
 ### SRS-5.1zzzzzzz567 · Bớt bắt bot viết lại oan (13/12/2026)
 
@@ -922,11 +931,3 @@ Nhật ký sửa: chỉ giữ 10 mục mới nhất ở đây (mới nhất ở 
 - Số nhà của căn bỏ khỏi prompt soạn tin, khỏi bản nháp và mô tả (`dia_danh.bo_so_nha`).
 - Công cụ: căn thuê không dùng bảng giá bán / thuế bán; phí theo `vai_phi` + `muc_phi`; pháp lý là enum khoá thật, đọc bản DB. Mô tả bảy ô bị cắt được rút gọn rồi giữ
   nguyên (bước ghi +770 ký tự, form mua −1.031).
-
-### SRS-5.1zzzzzzz558 · Rút khối nhân vật + giọng 2.898 → 2.125 ký tự (13/12/2026)
-
-- Chủ dự án: "Rút đi". `giong.GIONG`: gộp đoạn "khách đang hăng kể" vào "nghe khách trước", còn một ví dụ (khách mua sợ rớt giá), viết gọn "lượt hỏi thông tin"
-  và "nói thật". Giữ đủ quyết định ở bảng `06 §6.8` (cảm ơn, emoji, 20–30 từ, khen điểm khách kể, hỏi vì sao thì nói lý do, trợ lý AI).
-- Trần nhân vật + giọng hạ 3.000 → 2.200 ký tự (`scripts/do-prompt.py`). `GIONG_NGAN` vẫn là hai đoạn đầu.
-- Nhắn thử thấy "có bán được không, bao lâu bán được" bị đọc thành `tinh_hinh_ban` (đã có ai hỏi chưa) nên bot đáp lạc — nay câu đoán trước để trống `hoi_ve`.
-  Gốc: bước ghi cắt mô tả `hoi_ve` ở 160 ký tự, model không thấy nghĩa bốn mã sau — viết lại ngắn, đưa vào `Y_GIU_NGUYEN`.

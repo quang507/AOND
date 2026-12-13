@@ -76,6 +76,14 @@ Chưa có: nhánh từ đánh giá ≤ 3 sao, `unfollow`.
 
 ## Nhật ký sửa (tiếp)
 
+### SRS-5.1zzzzzzz558 · Rút khối nhân vật + giọng 2.898 → 2.125 ký tự (13/12/2026)
+
+- Chủ dự án: "Rút đi". `giong.GIONG`: gộp đoạn "khách đang hăng kể" vào "nghe khách trước", còn một ví dụ (khách mua sợ rớt giá), viết gọn "lượt hỏi thông tin"
+  và "nói thật". Giữ đủ quyết định ở bảng `06 §6.8` (cảm ơn, emoji, 20–30 từ, khen điểm khách kể, hỏi vì sao thì nói lý do, trợ lý AI).
+- Trần nhân vật + giọng hạ 3.000 → 2.200 ký tự (`scripts/do-prompt.py`). `GIONG_NGAN` vẫn là hai đoạn đầu.
+- Nhắn thử thấy "có bán được không, bao lâu bán được" bị đọc thành `tinh_hinh_ban` (đã có ai hỏi chưa) nên bot đáp lạc — nay câu đoán trước để trống `hoi_ve`.
+  Gốc: bước ghi cắt mô tả `hoi_ve` ở 160 ký tự, model không thấy nghĩa bốn mã sau — viết lại ngắn, đưa vào `Y_GIU_NGUYEN`.
+
 ### SRS-5.1zzzzzzz557 · Phía bán có công cụ tính thuế phí sang tên và vay trả góp (13/12/2026)
 
 - Chủ dự án: "gắn luôn tool tính thuế với vay cho phía bán". Trước đó `tinh_thue_phi`, `tinh_vay_tra_gop` chỉ gắn phía mua.

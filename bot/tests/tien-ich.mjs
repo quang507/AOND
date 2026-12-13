@@ -3,10 +3,10 @@
 //
 // Hàm thuần (19/10/2026: nửa đọc câu khách mua `docGanTienIch` gỡ cùng bot TypeScript):
 //   `_shared/geocode.ts`: địa chỉ tin → câu tra Nominatim (BỎ số nhà, có nấc
-//      không quận / không dấu), JSON Overpass → điểm tiện ích, khoảng cách.
+//      không quận / không dấu), khoảng cách.
 // SQL `tin_gan_tien_ich` / `khoang_cach_m` dùng cùng công thức khoảng cách.
 import {
-  cauOverpass, docDiemOsm, ganNhatMoiLoai, khoangCachM, queriesDuAn, queriesFor, tenDuong, trongVung,
+  khoangCachM, queriesDuAn, queriesFor, tenDuong, trongVung,
   trongVungQuan, viewboxQuan, vungQuan,
 } from "../supabase/functions/_shared/geocode.ts";
 
@@ -78,58 +78,16 @@ dung("trongVung: Hồ Ngọc Lãm", trongVung(10.7229, 106.6107));
 dung("trongVung: Hà Nội bị chặn (trùng tên đường)", !trongVung(21.03, 105.85));
 dung("trongVung: tỉnh ngoài dùng khung Nam Bộ", trongVung(10.64, 106.48, true) && !trongVung(21.03, 105.85, true));
 
-console.log("\n3. OVERPASS → ĐIỂM TIỆN ÍCH\n");
-dung("cauOverpass: quanh đúng điểm, 3 km", cauOverpass(10.7229033, 106.6106773).includes("around:3000,10.722903,106.610677"));
-const js = { elements: [
-  { type: "node", id: 1, lat: 10.72, lon: 106.61, tags: { amenity: "hospital", name: "Nhà Thuốc Tây Quàng Hòa" } },
-  { type: "way", id: 2, center: { lat: 10.731, lon: 106.612 }, tags: { amenity: "hospital", name: "Bệnh viện Triều An" } },
-  { type: "way", id: 3, center: { lat: 10.725, lon: 106.611 }, tags: { amenity: "school", name: "Trường THCS Lê Lợi" } },
-  { type: "node", id: 4, lat: 10.723, lon: 106.61, tags: { amenity: "school" } },
-  { type: "node", id: 5, lat: 10.724, lon: 106.612, tags: { shop: "supermarket", name: "Co.opmart Bình Tân" } },
-  { type: "way", id: 2, center: { lat: 10.731, lon: 106.612 }, tags: { amenity: "hospital", name: "Bệnh viện Triều An" } },
-  { type: "relation", id: 6, center: { lat: 10.76, lon: 106.63 }, tags: { leisure: "park", name: "Công viên Đầm Sen" } },
-  { type: "node", id: 7, lat: 10.72, lon: 106.6, tags: { amenity: "hospital", name: "Bệnh viện Thú y Sài Gòn" } },
-] };
-const diem = docDiemOsm(js);
-la("docDiemOsm: bỏ nhà thuốc, thú y, điểm không tên, điểm trùng",
-  diem.map((d) => `${d.osm_id}:${d.loai}`), ["way/2:benh_vien", "way/3:truong_hoc", "node/5:sieu_thi", "relation/6:cong_vien"]);
-la("docDiemOsm: ten_kd để khớp 'coopmart'", diem.find((d) => d.loai === "sieu_thi")?.ten_kd, "coopmart binh tan");
-dung("docDiemOsm: JSON lỗi → []", docDiemOsm("<html>too busy</html>").length === 0 && docDiemOsm(null).length === 0);
-
+console.log("\n3. KHOẢNG CÁCH + KHO TIỆN ÍCH NẠP SẴN\n");
 const motDo = khoangCachM(10, 106, 11, 106);
 dung("khoangCachM: 1 độ vĩ ≈ 111,2 km", Math.abs(motDo - 111195) < 5, String(motDo));
-const gan = ganNhatMoiLoai(10.7229033, 106.6106773, diem);
-la("ganNhatMoiLoai: gần nhất mỗi loại, xếp theo mét, bỏ ngoài 3 km",
-  gan.map((g) => `${g.loai}:${g.m}`), ["sieu_thi:190", "truong_hoc:240", "benh_vien:910"]);
-
-
-// SRS-5.1zzzzzzn (14/10/2026): danh sách máy Overpass của geocode-listings. Từ 09/10 cả ba máy cũ hỏng mọi tick (overpass-api.de 406 từ edge,
-// private.coffee quá giờ / 500, mail.ru 504) → project mới chưa tin nào nạp được tiện ích, sổ lỗi 9 dòng / 24 giờ. Đo pg_net từ chính DB 14/10:
-// openstreetmap.fr trả 200 kèm 10 điểm quanh Cao Lỗ; osm.ch 200 nhưng chỉ dữ liệu Thuỵ Sĩ (0 điểm VN). Đỏ khi: bỏ máy .fr, để máy đã biết
-// hỏng (overpass-api.de) đứng trước nó (mỗi máy hỏng tốn tới 35 s ngân sách), hay thêm osm.ch.
-console.log("\n4. MÁY OVERPASS (geocode-listings)\n");
 {
+  // SRS-5.1zzzzzzz568: tin mới tính tiện ích từ kho `tien_ich` nạp sẵn. Đỏ khi: edge quay lại hỏi Overpass cho từng tin.
   const { readFileSync } = await import("node:fs");
   const src = readFileSync(new URL("../supabase/functions/geocode-listings/index.ts", import.meta.url), "utf8");
-  const ds = [...(/const OVERPASS = \[([\s\S]*?)\];/.exec(src)?.[1] ?? "").matchAll(/"(https:[^"]+)"/g)].map((m) => new URL(m[1]).host);
-  dung("OVERPASS: có máy openstreetmap.fr (máy duy nhất trả dữ liệu TP.HCM từ hạ tầng Supabase 14/10)", ds.includes("overpass.openstreetmap.fr"), ds.join(", "));
-  dung("OVERPASS: openstreetmap.fr đứng trước overpass-api.de (máy chính chặn dải IP edge → 406, đừng tốn lượt đầu)",
-    ds.indexOf("overpass.openstreetmap.fr") < ds.indexOf("overpass-api.de"), ds.join(", "));
-  dung("OVERPASS: không có osm.ch (chỉ dữ liệu Thuỵ Sĩ, trả 200 rỗng → tin lên 'không có tiện ích' oan)", !ds.includes("overpass.osm.ch"), ds.join(", "));
-  dung("OVERPASS: ≥ 3 máy để một máy bận không làm trễ cả lượt", ds.length >= 3, String(ds.length));
-  // SRS-5.1zzzzzzz152 (23/10/2026): máy công cộng chặn dải IP của edge (403 / 406 mỗi tick, sổ lỗi lặp) — chỉ gọi được từ DB, như Nominatim (FR-227).
-  // Đỏ khi: edge gọi thẳng `fetch(base…)` tới Overpass, hoặc hàm DB `tra_overpass` thiếu / lệch danh sách máy (máy nào ngoài danh sách bị từ chối).
-  dung("OVERPASS: edge gọi qua RPC tra_overpass, không fetch thẳng tới máy công cộng",
-    /rpc\("tra_overpass"/.test(src) && !/fetch\(\s*base\b/.test(src), "geocode-listings/index.ts");
-  const { readdirSync } = await import("node:fs");
-  const dir = new URL("../supabase/migrations/", import.meta.url);
-  const mig = readdirSync(dir).filter((f) => /tra_overpass/.test(f)).map((f) => readFileSync(new URL(f, dir), "utf8")).join("\n");
-  dung("OVERPASS: có migration tra_overpass", /function public\.tra_overpass/.test(mig), "bot/supabase/migrations");
-  const dsMay = [...src.matchAll(/"(https:\/\/[^"]*interpreter)"/g)].map((m) => m[1]);
-  dung("OVERPASS: mọi máy của edge đều nằm trong danh sách cho phép của tra_overpass", dsMay.length >= 3 && dsMay.every((u) => mig.includes(`'${u}'`)), dsMay.join(", "));
-  dung("OVERPASS: tra_overpass chỉ service_role gọi được", /revoke all on function public\.tra_overpass[^;]*from public, anon, authenticated/.test(mig)
-    && /grant execute on function public\.tra_overpass[^;]*to service_role/.test(mig), "quyền");
+  dung("geocode-listings đọc kho qua tien_ich_gan_diem, không gọi Overpass từng tin",
+    /rpc\("tien_ich_gan_diem"/.test(src) && !/tra_overpass|interpreter/.test(src), "geocode-listings/index.ts");
 }
 
-console.log(hong ? `\n${hong}/${dat + hong} CA HỎNG` : `\nTẤT CẢ ${dat} CA ĐẠT`);
+console.log(`\n${dat} đạt, ${hong} hỏng`);
 process.exit(hong ? 1 : 0);

@@ -1,7 +1,6 @@
 // geocode.ts — phần THUẦN của geocode-listings (11/09/2026): dựng câu tra
-// Nominatim, đọc điểm OSM từ Overpass, đo khoảng cách. Tách khỏi index.ts để
+// Nominatim, đo khoảng cách. Tách khỏi index.ts để
 // test chạy được mà không cần Deno.serve hay mạng.
-import { kdTen, type LoaiTienIch } from "./extraction/tien-ich.ts";
 
 export type TinCanToaDo = {
   location_raw: string | null;
@@ -194,87 +193,10 @@ export function viewboxQuan(v: VungQuan): string {
   return `${f(v.lng - dLng)},${f(v.lat + dLat)},${f(v.lng + dLng)},${f(v.lat - dLat)}`;
 }
 
-// ─── Tiện ích quanh tin (Overpass) ───────────────────────────────────────────
-
-/** Nạp điểm trong bán kính này quanh mỗi tin; khách hỏi xa hơn thì kẹp lại. */
-export const BAN_KINH_NAP_M = 3000;
-
-export function cauOverpass(lat: number, lng: number, r = BAN_KINH_NAP_M): string {
-  const a = `(around:${r},${lat.toFixed(6)},${lng.toFixed(6)})`;
-  return `[out:json][timeout:25];(` +
-    `nwr${a}["amenity"="hospital"];` +
-    `nwr${a}["amenity"~"^(school|kindergarten|university|college)$"];` +
-    `nwr${a}["amenity"="marketplace"];` +
-    `nwr${a}["shop"~"^(supermarket|mall|department_store)$"];` +
-    `nwr${a}["leisure"="park"];` +
-    `);out tags center;`;
-}
-
-export type DiemOsm = {
-  osm_id: string; loai: LoaiTienIch; ten: string; ten_kd: string; lat: number; lng: number;
-};
-
-// OSM gắn nhầm "hospital" cho nhà thuốc, phòng thí nghiệm, thú y — đo thật 11/09:
-// điểm "bệnh viện" gần Hồ Ngọc Lãm nhất là "Nhà Thuốc Tây …".
-const KHONG_PHAI_BV_RE = /(nha thuoc|pharma|thu y|veterinar|phong thi nghiem|xet nghiem|nha khoa|dental)/;
-
-function loaiTuTags(tags: Record<string, string>): LoaiTienIch | null {
-  const am = tags.amenity, shop = tags.shop, lei = tags.leisure;
-  if (am === "hospital") return "benh_vien";
-  if (am && /^(school|kindergarten|university|college)$/.test(am)) return "truong_hoc";
-  if (am === "marketplace") return "cho";
-  if (shop && /^(supermarket|mall|department_store)$/.test(shop)) return "sieu_thi";
-  if (lei === "park") return "cong_vien";
-  return null;
-}
-
-/** Đọc JSON Overpass (`out tags center`) thành điểm có tên, bỏ điểm gắn nhầm loại. */
-export function docDiemOsm(js: unknown): DiemOsm[] {
-  const els = (js as { elements?: unknown[] } | null)?.elements;
-  if (!Array.isArray(els)) return [];
-  const out: DiemOsm[] = [];
-  const thay = new Set<string>();
-  for (const raw of els) {
-    const el = raw as {
-      type?: string; id?: number; lat?: number; lon?: number;
-      center?: { lat?: number; lon?: number }; tags?: Record<string, string>;
-    };
-    const tags = el.tags ?? {};
-    const ten = (tags["name:vi"] ?? tags.name ?? "").trim();
-    const loai = loaiTuTags(tags);
-    const lat = Number(el.lat ?? el.center?.lat);
-    const lng = Number(el.lon ?? el.center?.lon);
-    if (!ten || !loai || !el.type || el.id == null || !Number.isFinite(lat) || !Number.isFinite(lng)) continue;
-    const ten_kd = kdTen(ten);
-    if (loai === "benh_vien" && KHONG_PHAI_BV_RE.test(ten_kd)) continue;
-    const osm_id = `${el.type}/${el.id}`;
-    if (thay.has(osm_id)) continue;
-    thay.add(osm_id);
-    out.push({ osm_id, loai, ten, ten_kd, lat, lng });
-  }
-  return out;
-}
-
 /** Khoảng cách đường chim bay, mét (haversine) — cùng công thức SQL `khoang_cach_m`. */
 export function khoangCachM(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const r = Math.PI / 180;
   const a = Math.sin((lat2 - lat1) * r / 2) ** 2 +
     Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin((lng2 - lng1) * r / 2) ** 2;
   return 6371000 * 2 * Math.asin(Math.min(1, Math.sqrt(a)));
-}
-
-export type TienIchGan = { loai: LoaiTienIch; ten: string; m: number };
-
-/** Gần nhất mỗi loại trong `maxM` — cột `listings.tien_ich_gan`, bot kể "quanh nhà có gì". */
-export function ganNhatMoiLoai(lat: number, lng: number, diem: DiemOsm[], maxM = BAN_KINH_NAP_M): TienIchGan[] {
-  const best = new Map<LoaiTienIch, TienIchGan>();
-  for (const d of diem) {
-    const m = khoangCachM(lat, lng, d.lat, d.lng);
-    if (m > maxM) continue;
-    const cu = best.get(d.loai);
-    if (!cu || m < cu.m) best.set(d.loai, { loai: d.loai, ten: d.ten, m });
-  }
-  return [...best.values()]
-    .map((x) => ({ ...x, m: Math.round(x.m / 10) * 10 }))
-    .sort((a, b) => a.m - b.m);
 }
