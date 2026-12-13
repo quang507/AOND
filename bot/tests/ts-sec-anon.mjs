@@ -68,10 +68,11 @@ function khongToiDuoc(what, r) {
 
 // ── Bài dò đường: phải đọc được tin công khai trước đã ──────────────────────
 let khoTrong = false;
-const dau = await goi("listings?select=code&limit=1");
-if (dau.status !== 200 || !Array.isArray(dau.body)) khongToiDuoc("đọc listings", dau);
+// SRS-5.1zzzzzzz562: web đọc tin qua view `tin_cong_khai`; bảng `listings` đã đóng với anon (nhóm 5 kiểm).
+const dau = await goi("tin_cong_khai?select=code&limit=1");
+if (dau.status !== 200 || !Array.isArray(dau.body)) khongToiDuoc("đọc tin_cong_khai", dau);
 if (dau.body.length === 0) {
-  // "listings rỗng" trước đây gộp hai chuyện khác hẳn nhau: KHO TRỐNG (đúng
+  // "tin_cong_khai rỗng" trước đây gộp hai chuyện khác hẳn nhau: KHO TRỐNG (đúng
   // trạng thái sau khi dọn dữ liệu kiểm thử 10/09) và RLS SIẾT QUÁ TAY (sự cố
   // thật, đúng hình lỗi làm /moi-gioi trắng 27/08). Cần một tín hiệu ĐỘC LẬP để
   // tách hai thứ: `projects` cũng là bảng anon được đọc và đang có hơn ngàn
@@ -81,7 +82,7 @@ if (dau.body.length === 0) {
   if (p.status === 200 && Array.isArray(p.body) && p.body.length > 0) {
     console.log("• kho tin đang TRỐNG (chưa có tin lên kệ) nhưng anon vẫn đọc được projects → đường anon thông, đi tiếp.");
   } else {
-    console.log("✗✗ listings RỖNG và projects cũng không ra dòng nào — RLS nhiều khả năng");
+    console.log("✗✗ tin_cong_khai RỖNG và projects cũng không ra dòng nào — RLS nhiều khả năng");
     console.log("   siết quá tay. Đây là 'chưa kiểm được', đừng coi là đạt.");
     process.exit(2);
   }
@@ -166,12 +167,20 @@ for (const bang of ["projects", "listing_photos_v"]) {
 }
 
 // ── Nhóm 5: tin nháp không được lọt ra ngoài ────────────────────────────────
+// SRS-5.1zzzzzzz562: bảng gốc `listings` (địa chỉ gốc, toạ độ, mô tả chưa che) — anon không được thấy dòng nào, kể cả tin đang rao.
 {
-  const r = await goi("listings?select=code&status=eq.cho_thong_tin&limit=1", { Prefer: "count=exact" });
+  const r = await goi("listings?select=code&limit=1");
+  if (laPostgrestTuChoi(r)) ok(`listings: DB từ chối anon (${r.body.code ?? r.status})`);
+  else if (r.status === 200 && Array.isArray(r.body) && r.body.length === 0) ok("listings: anon đọc ra 0 dòng");
+  else if (r.status === 200) ko("listings: ANON ĐỌC THẲNG BẢNG GỐC", "web chỉ đọc view tin_cong_khai — bảng này có địa chỉ gốc và toạ độ");
+  else khongToiDuoc("listings", r);
+}
+{
+  const r = await goi("tin_cong_khai?select=code&status=eq.cho_thong_tin&limit=1", { Prefer: "count=exact" });
   if (laPostgrestTuChoi(r)) ok(`tin cho_thong_tin: DB từ chối anon (${r.body.code ?? r.status})`);
   else if (r.status === 200 && Array.isArray(r.body) && r.body.length === 0) ok(`tin cho_thong_tin: anon thấy 0 (đếm ${r.dem ?? "?"})`);
   else if (r.status === 200) ko("tin cho_thong_tin: ANON THẤY TIN NHÁP", JSON.stringify(r.body).slice(0, 200));
-  else khongToiDuoc("listings cho_thong_tin", r);
+  else khongToiDuoc("tin_cong_khai cho_thong_tin", r);
 }
 
 console.log(`\n${dat} đạt · ${hong} hỏng`);

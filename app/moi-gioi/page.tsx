@@ -17,6 +17,7 @@
 // Đưa lại khi có giao dịch thật đầu tiên và khi chốt được hạng kèm quyền lợi gì.
 import type { Metadata } from "next";
 import Link from "next/link";
+import { nemLoi } from "@/lib/doc-db";
 import { supabase } from "@/lib/supabase";
 import { zaloLink } from "@/lib/format";
 import { PT_MG } from "@/lib/phi";
@@ -35,10 +36,11 @@ type Agent = {
 };
 
 export default async function Page() {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("agents_public")
     .select("*")
     .order("listing_count", { ascending: false });
+  nemLoi(error, "nhà môi giới"); // SRS-5.1zzzzzzz562
   const agents = (data ?? []) as Agent[];
 
   return (

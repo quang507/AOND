@@ -1,14 +1,15 @@
 "use client";
 // SRS-5.1zzzzzzz443 (chủ dự án 12/11/2026 "lấy mấy cái này thì lấy lun" — ý tưởng từ /thue-hay-mua của NhaDat-Radar, viết lại).
 // So hai đường trong N năm với CÙNG một số tiền mỗi tháng:
-//   - Mua: trả trước D, trả góp đều M mỗi tháng (cùng công thức /tinh-lai-vay). Cuối kỳ có căn nhà (giá tăng g%/năm) trừ dư nợ còn lại.
-//   - Thuê: giữ D đem gửi (lãi s%/năm), trả tiền thuê R (tăng r%/năm). Tháng nào trả góp M cao hơn tiền thuê thì phần chênh gửi thêm;
-//     tháng nào tiền thuê cao hơn M thì người MUA là bên dư tiền, phần đó cộng vào quỹ của người mua.
+//   - Mua: trả trước D, mỗi tháng trả gốc đều + lãi trên dư nợ, giảm dần (lib/vay.ts, cùng /tinh-lai-vay và bot — SRS-5.1zzzzzzz562). Cuối kỳ có căn nhà (giá tăng g%/năm) trừ dư nợ còn lại.
+//   - Thuê: giữ D đem gửi (lãi s%/năm), trả tiền thuê R (tăng r%/năm). Tháng nào trả góp cao hơn tiền thuê thì phần chênh gửi thêm;
+//     tháng nào tiền thuê cao hơn trả góp thì người MUA là bên dư tiền, phần đó cộng vào quỹ của người mua.
 // Không tính phí công chứng, thuế, sửa nhà, bảo hiểm — ghi rõ dưới kết quả. Mọi con số mặc định là GIẢ ĐỊNH, anh chị sửa được.
 import { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { zaloLink } from "@/lib/format";
+import { tinhVay, VAY_MAC_DINH } from "@/lib/vay";
 
 const VND = new Intl.NumberFormat("vi-VN");
 const ty = (v: number) => {
@@ -35,14 +36,9 @@ function tinh(o: {
   tangGia: number;
   laiGui: number;
 }) {
-  const D = o.gia * (o.tra / 100);
-  const vay = o.gia - D;
-  const n = o.hanVay * 12;
-  const i = o.lai / 100 / 12;
-  const M = vay <= 0 ? 0 : i > 0 ? (vay * i) / (1 - Math.pow(1 + i, -n)) : vay / n;
+  const { vay, goc, i, n, traTruoc: D, thangDau, duNo } = tinhVay(o.gia, o.tra, o.hanVay, o.lai);
   const s = Math.pow(1 + o.laiGui / 100, 1 / 12) - 1;
 
-  let du = vay; // dư nợ
   let quyThue = D; // người thuê: tiền trả trước đem gửi
   let quyMua = 0; // người mua: phần dư khi tiền thuê cao hơn trả góp
   let thueThang = o.thue;
@@ -50,8 +46,7 @@ function tinh(o: {
   let thueDaTra = 0;
   const theoNam: KetQua = [{ nam: 0, mua: o.gia - vay, thue: D }];
   for (let m = 1; m <= o.soNam * 12; m++) {
-    const gop = m <= n ? M : 0;
-    if (m <= n) du = Math.max(0, du * (1 + i) - M);
+    const gop = m <= n ? goc + duNo(m - 1) * i : 0;
     quyThue *= 1 + s;
     quyMua *= 1 + s;
     const chenh = gop - thueThang;
@@ -62,13 +57,13 @@ function tinh(o: {
     if (m % 12 === 0) {
       const nam = m / 12;
       const giaNha = o.gia * Math.pow(1 + o.tangGia / 100, nam);
-      theoNam.push({ nam, mua: giaNha - du + quyMua, thue: quyThue });
+      theoNam.push({ nam, mua: giaNha - duNo(m) + quyMua, thue: quyThue });
       thueThang *= 1 + o.tangThue / 100;
     }
   }
   const cuoi = theoNam[theoNam.length - 1];
   const hoaVon = theoNam.find((x) => x.nam > 0 && x.mua >= x.thue)?.nam ?? null;
-  return { D, vay, M, theoNam, cuoi, hoaVon, traGopDaTra, thueDaTra, duCuoi: du };
+  return { D, thangDau, theoNam, cuoi, hoaVon, traGopDaTra, thueDaTra };
 }
 
 // Khai báo NGOÀI component máy tính: khai trong thân hàm thì mỗi lần gõ là một component mới, ô nhập bị gỡ ra lắp lại, mất con trỏ.
@@ -86,9 +81,9 @@ function May() {
   const q = useSearchParams();
   const [gia, setGia] = useState(() => soTuUrl(q.get("price"), 4_000_000_000, 100_000_000, 1e12));
   const [thue, setThue] = useState(12_000_000);
-  const [tra, setTra] = useState(30);
-  const [lai, setLai] = useState(9.5);
-  const [hanVay, setHanVay] = useState(20);
+  const [tra, setTra] = useState(VAY_MAC_DINH.traTruocPt);
+  const [lai, setLai] = useState(VAY_MAC_DINH.laiNam);
+  const [hanVay, setHanVay] = useState(VAY_MAC_DINH.soNam);
   const [soNam, setSoNam] = useState(10);
   const [tangThue, setTangThue] = useState(5);
   const [tangGia, setTangGia] = useState(4);
@@ -184,8 +179,8 @@ function May() {
                 <dd className="text-2xl font-extrabold text-navy tabular-nums">{ty(r.cuoi.thue)}</dd>
               </div>
               <div>
-                <dt className="text-sm text-mute">Trả góp mỗi tháng</dt>
-                <dd className="font-bold text-navy tabular-nums">{ty(r.M)}</dd>
+                <dt className="text-sm text-mute">Trả góp tháng đầu, rồi giảm dần</dt>
+                <dd className="font-bold text-navy tabular-nums">{ty(r.thangDau)}</dd>
               </div>
               <div>
                 <dt className="text-sm text-mute">Mốc mua bắt đầu lợi hơn</dt>
@@ -210,7 +205,8 @@ function May() {
           <div className="rounded-king border border-line bg-white p-5 text-sm leading-6 text-mute">
             <h2 className="text-base font-bold text-navy">Cách tính</h2>
             <p className="mt-2">
-              Hai bên bỏ ra cùng số tiền: người mua trả {ty(r.D)} trả trước rồi {ty(r.M)} mỗi tháng; người thuê giữ {ty(r.D)} đem gửi,
+              Hai bên bỏ ra cùng số tiền: người mua trả {ty(r.D)} trả trước rồi trả góp {ty(r.thangDau)} tháng đầu, giảm dần
+              (gốc chia đều, lãi tính trên nợ còn lại); người thuê giữ {ty(r.D)} đem gửi,
               tháng nào tiền thuê thấp hơn tiền trả góp thì gửi thêm phần chênh. Trong {soNam} năm người mua trả góp tổng cộng{" "}
               {ty(r.traGopDaTra)}, người thuê trả tiền nhà tổng cộng {ty(r.thueDaTra)}.
             </p>

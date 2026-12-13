@@ -26,7 +26,8 @@ export async function POST(req: NextRequest) {
   }
   if (!/^[A-Za-z0-9_-]{3,40}$/.test(code)) return NextResponse.json({ loi: "code" }, { status: 400 });
 
-  const { data } = await supabase.from("tin_cong_khai").select("id").ilike("code", code).in("status", TRANG_THAI_HIEN).limit(1);
+  const { data, error } = await supabase.from("tin_cong_khai").select("id").ilike("code", code).in("status", TRANG_THAI_HIEN).limit(1);
+  if (error) return NextResponse.json({ loi: "db" }, { status: 503 }); // SRS-5.1zzzzzzz562: chưa biết tin còn hay gỡ thì không xoá đệm
   if (data?.length) return NextResponse.json({ conHien: true });
 
   const bayGio = Date.now();

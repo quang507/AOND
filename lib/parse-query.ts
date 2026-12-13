@@ -12,6 +12,7 @@
 // Kết quả là TẬP CON của bộ lọc /mua-ban (ListingBrowse): cùng cột, cùng luật
 // "chỉ tin đang lên kệ". Giá không ép vào ô chip cố định (duoi-5/5-8/…) mà đi
 // thành `gmin`/`gmax` (VND) — "8 tỉ" là 6,8–9,2 tỉ, không phải "5–8 tỷ".
+import { phuongMoi, timPhuong } from "@/lib/phuong";
 import { slugKhu, tagBySlug } from "@/lib/tags";
 import { TIEN_KD } from "@/bot/supabase/functions/_shared/extraction/luat-tien";
 import { ganNhan, tenNhan } from "@/bot/supabase/functions/_shared/extraction/nhan";
@@ -143,6 +144,10 @@ const SO = "(\\d+(?:[.,]\\d+)?)";
 function donVi(u: string): number {
   return u === "ty" || u === "ti" || u === "toi" ? TY : TR;
 }
+// Phần lẻ sau đơn vị ("8ty2", "3tr5"): 1–3 chữ số, không phải số LƯỢNG ("3 tr 2 phòng") — cùng danh sách chặn với `docTien`.
+const leSau = (chan: string) => "(?:\\s*(\\d{1,3})(?![a-z0-9.,])(?!\\s*(?:(?:ty|ti|tr|trieu|cu|nghin|ngan|k)(?![a-z])|m|phong|pn|lau|tang|tam|wc|thang|nam|nguoi|can" + chan + ")))?";
+const LE = leSau("|-|–|den|toi"); // "5 ty 3-4 phong" là số phòng, không phải 5,3 tỉ
+const soLe = (n: string, le?: string) => so(n) + (le ? Number(le) / 10 ** le.length : 0);
 function bocGia(t: string, goc?: string): GiaKQ | null {
   if (goc) {
     let i = goc.toLowerCase().indexOf("tỏi");
@@ -161,7 +166,13 @@ function bocGia(t: string, goc?: string): GiaKQ | null {
   // bản trước chỉ nhận một chữ số, "3 ty 85" rơi xuống nhánh dưới thành "khoảng 3 tỉ").
   // SRS-5.1zzzzzzz545 (rà lại 544): có chữ triệu theo sau ("2 ty 50 trieu") thì số đó là triệu (2,05 tỉ), không phải phần lẻ; chữ "dưới / trên /
   // khoảng…" đứng trước được giữ như nhánh dưới (bản trước "duoi 5 ty 500" thành "khoảng 5,5 tỉ", mất "dưới").
-  let m = new RegExp(`(^|[^a-z0-9])(?:(duoi|toi da|max|tren|tu|it nhat|khoang|tam|co|gia|chung)\\s*)?${SO}\\s*(ty|ti)\\s*(\\d{1,3})` +
+  // "5-8 ty", "tu 5 den 8 ty", "5 toi 8 ty"; SRS-5.1zzzzzzz562: cả "5 ty den 8 ty", "500 trieu - 1 ty", "3ty5 den 4ty2" (đơn vị, phần lẻ ở mỗi vế).
+  let m = new RegExp(`(^|[^a-z0-9])${SO}(?:\\s*${DV}${leSau("")})?\\s*(?:-|–|den|toi|to)\\s*${SO}\\s*${DV}(?![a-z])${LE}`).exec(t);
+  if (m) {
+    const thue = /^\s*\/\s*th/.test(t.slice(m.index + m[0].length));
+    return { min: soLe(m[2], m[4]) * donVi(m[3] ?? m[6]), max: soLe(m[5], m[7]) * donVi(m[6]), conf: 0.9, thue, raw: rawCua(m) };
+  }
+  m = new RegExp(`(^|[^a-z0-9])(?:(duoi|toi da|max|tren|tu|it nhat|khoang|tam|co|gia|chung)\\s*)?${SO}\\s*(ty|ti)\\s*(\\d{1,3})` +
     `(?:\\s*(tr|trieu|cu)(?![a-z])|(?![a-z0-9])(?!\\s*(?:(?:tr|trieu|cu)(?![a-z])|m|phong|pn|lau|tang|tam|wc|thang|nam|nguoi|can)))`).exec(t);
   if (m) {
     const tuKhoa = m[2] ?? "";
@@ -171,20 +182,14 @@ function bocGia(t: string, goc?: string): GiaKQ | null {
     if (/^(tren|tu|it nhat)$/.test(tuKhoa)) return { min: v, conf: 0.95, raw };
     return { approx: v, min: v * 0.85, max: v * 1.15, conf: 0.85, raw };
   }
-  // "5-8 ty", "5 den 8 ty", "tu 5 den 8 ty", "5 toi 8 ty"
-  m = new RegExp(`(^|[^a-z0-9])${SO}\\s*(?:-|–|den|toi|to)\\s*${SO}\\s*${DV}(?![a-z])`).exec(t);
-  if (m) {
-    const dv = donVi(m[4]);
-    return { min: so(m[2]) * dv, max: so(m[3]) * dv, conf: 0.9, raw: rawCua(m) };
-  }
   // "duoi 5 ty", "tren 10 ty", "khoang 8 ty", "tam 8 ti", "8 ty ruoi", "15tr/thang"
-  m = new RegExp(`(^|[^a-z0-9])(duoi|toi da|max|tren|tu|it nhat|khoang|tam|co|gia|chung)?\\s*${SO}\\s*${DV}(?![a-z])(\\s*ruoi)?(\\s*/\\s*(thang|th|nam))?`).exec(t);
+  m = new RegExp(`(^|[^a-z0-9])(duoi|toi da|max|tren|tu|it nhat|khoang|tam|co|gia|chung)?\\s*${SO}\\s*${DV}(?![a-z])(\\s*ruoi)?${LE}(\\s*/\\s*(thang|th|nam))?`).exec(t);
   if (m) {
     const tuKhoa = m[2] ?? "";
-    let v = so(m[3]);
+    let v = soLe(m[3], m[6]); // SRS-5.1zzzzzzz562: "3tr5" = 3,5 triệu
     if (m[5]) v += 0.5;
     const vnd = v * donVi(m[4]);
-    const thue = !!m[6];
+    const thue = !!m[7];
     const raw = rawCua(m);
     if (/^(duoi|toi da|max)$/.test(tuKhoa)) return { max: vnd, conf: 0.95, thue, raw };
     if (/^(tren|tu|it nhat)$/.test(tuKhoa)) return { min: vnd, conf: 0.95, thue, raw };
@@ -196,7 +201,7 @@ function bocGia(t: string, goc?: string): GiaKQ | null {
 function fGia(v: number): string {
   return v >= TY
     ? `${(v / TY).toLocaleString("vi-VN", { maximumFractionDigits: 2 })} tỉ`
-    : `${Math.round(v / TR).toLocaleString("vi-VN")} triệu`;
+    : `${(v / TR).toLocaleString("vi-VN", { maximumFractionDigits: 2 })} triệu`;
 }
 
 function nhanGia(g: { priceMin?: number; priceMax?: number; priceApprox?: number }, thue: boolean): string {
@@ -233,18 +238,20 @@ export function parseQuery(qRaw: string): ParsedQuery {
     if (L.re.test(t)) { f.types = L.types; loaiTag = L.tag; loaiLabel = L.label; c.types = L.conf; break; }
   }
 
-  // Phường: "phuong 5", "p5", "p.5", "p 5"
-  let m = /(^|[^a-z])(phuong|p)\.?\s*(\d{1,2})(?![0-9])/.exec(t);
-  if (m) { f.ward = `Phường ${Number(m[3])}`; c.ward = m[2] === "phuong" ? 0.95 : 0.8; }
-
-  // Quận: "quan 5", "q5", "q.5", "q 5" hoặc tên
-  m = /(^|[^a-z])(quan|q)\.?\s*(\d{1,2})(?![0-9])/.exec(t);
+  // Quận: "quan 5", "q5", "q.5", "q 5" hoặc tên. Cụm phường che đi trước: "phường Tân Phú" không phải quận Tân Phú.
+  const ph = timPhuong(t);
+  const tq = ph ? t.slice(0, ph.tu) + " ".repeat(ph.den - ph.tu) + t.slice(ph.den) : t;
+  let m = /(^|[^a-z])(quan|q)\.?\s*(\d{1,2})(?![0-9])/.exec(t);
   if (m) { f.district = `Quận ${Number(m[3])}`; c.district = m[2] === "quan" ? 0.95 : 0.8; }
   else {
     for (const [re, ten] of QUAN_TEN) {
-      if (re.test(t)) { f.district = ten; c.district = 0.9; break; }
+      if (re.test(tq)) { f.district = ten; c.district = 0.9; break; }
     }
   }
+
+  // SRS-5.1zzzzzzz562: cột `ward` chỉ có tên phường MỚI — "phường 5 quận 5" thành Phường An Đông; không đổi được thì bỏ lọc phường, giữ quận.
+  const ward = ph && phuongMoi(ph.ten, f.district);
+  if (ward) { f.ward = ward; c.ward = ph.ro ? 0.95 : 0.8; }
 
   // Giá
   const g = bocGia(t, q);

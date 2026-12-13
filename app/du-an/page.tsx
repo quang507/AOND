@@ -4,6 +4,7 @@ import { unstable_cache } from "next/cache";
 import FavButton from "@/components/FavButton";
 import { IconPin, IconSearch } from "@/components/icons";
 import { formatPrice, zaloLink } from "@/lib/format";
+import { nemLoi } from "@/lib/doc-db";
 import { supabase } from "@/lib/supabase";
 import { TEN_VUNG, VUNG_NHAN_TIN } from "@/lib/vung";
 
@@ -36,7 +37,8 @@ const timDuAn = unstable_cache(
     // Từ khoá đi thẳng vào chuỗi `.or()` của PostgREST — bỏ ký tự ngữ pháp / wildcard.
     const tu = q.replace(/[^\p{L}\p{N}\s.-]/gu, " ").replace(/\s+/g, " ").trim();
     if (tu) truyVan = truyVan.or(`name.ilike.*${tu}*,developer.ilike.*${tu}*,location_raw.ilike.*${tu}*`);
-    const { data, count } = await truyVan.order("name").range((trang - 1) * PAGE_SIZE, trang * PAGE_SIZE - 1);
+    const { data, count, error } = await truyVan.order("name").order("id").range((trang - 1) * PAGE_SIZE, trang * PAGE_SIZE - 1);
+    nemLoi(error, "danh sách dự án"); // SRS-5.1zzzzzzz562
     return { items: (data ?? []) as unknown as DuAnThe[], total: count ?? 0 };
   },
   ["du-an-danh-sach"],
@@ -50,7 +52,8 @@ const demTheoTinh = unstable_cache(
       PROVINCE_TABS.map(async (t) => {
         let truyVan = supabase.from("projects").select("id", { count: "exact", head: true });
         if (t.id !== "all") truyVan = truyVan.eq("province", t.id);
-        const { count } = await truyVan;
+        const { count, error } = await truyVan;
+        nemLoi(error, "số dự án");
         dem[t.id] = count ?? 0;
       }),
     );
@@ -75,7 +78,7 @@ export default async function DuAnPage({
   const resolvedParams = searchParams ? await searchParams : {};
   const q = resolvedParams.q?.trim() || "";
   const tinh = resolvedParams.tinh?.trim() || "all";
-  const trang = Math.max(1, parseInt(resolvedParams.trang || "1", 10) || 1);
+  const trang = Math.min(1000, Math.max(1, parseInt(resolvedParams.trang || "1", 10) || 1));
 
   const { items: projects, total: totalCount } = await timDuAn(q, tinh, trang);
   const totalPages = Math.ceil(totalCount / PAGE_SIZE);

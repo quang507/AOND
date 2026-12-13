@@ -1,9 +1,11 @@
 // SRS-5.1zzzzzzz447: tách khỏi components/ListingBrowse.tsx để trang danh sách và API tải thêm (/api/tin) dùng chung MỘT cách
 // đọc bộ lọc + MỘT truy vấn (cùng khoá cache) — tải thêm khi cuộn ra đúng tin của trang kế, không lệch bộ lọc.
 import { unstable_cache } from "next/cache";
+import { nemLoi } from "@/lib/doc-db";
 import { MAP_COLS, supabase, type ListingCard as CardRow, TRANG_THAI_HIEN } from "@/lib/supabase";
 import { oTheoLoai } from "@/lib/format";
 import { parseQuery } from "@/lib/parse-query";
+import { phuongMoi } from "@/lib/phuong";
 import { NHAN_HOP_LE } from "@/bot/supabase/functions/_shared/extraction/nhan";
 
 export const PAGE_SIZE = 24;
@@ -57,7 +59,7 @@ export type Params = {
 
 const LOAI_HOP_LE = new Set(["nha_pho", "nha_cap4", "chung_cu", "dat", "biet_thu", "phong_tro", "mat_bang", "toa_nha", "dat_nong_nghiep", "dat_kinh_doanh", "kho_xuong", "chua_ro"]);
 export const sachIlike = (v?: string) => (v ?? "").replace(/[,()%*"\\]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
-const soDuong = (v?: string) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.round(n) : undefined; };
+const soDuong = (v?: string) => { const n = Number(v); return n > 0 && n < 1e15 ? Math.round(n) : undefined; };
 
 export type Truy = {
   deal: "ban" | "cho_thue";
@@ -129,7 +131,8 @@ async function truyVanTin(t: Truy): Promise<{ data: CardRow[]; total: number }> 
     const from = (t.page - 1) * PAGE_SIZE;
     q = q.range(from, from + PAGE_SIZE - 1);
 
-    const { data, count } = await q;
+    const { data, count, error } = await q;
+    nemLoi(error, "danh sách tin"); // SRS-5.1zzzzzzz562
     return { data: (data ?? []) as CardRow[], total: count ?? 0 };
 }
 
@@ -139,6 +142,8 @@ export function docThamSo(deal: "ban" | "cho_thue", rawParams: Record<string, st
   for (const [k, v] of Object.entries(rawParams)) {
     if (typeof v === "string") (sp as Record<string, unknown>)[k] = v;
   }
+  // SRS-5.1zzzzzzz562: link cũ `?phuong=Phường 5` đổi sang tên phường mới (thiếu quận là lưới phường Quận 5 của trang chủ cũ); không đổi được thì bỏ.
+  if (sp.phuong) sp.phuong = phuongMoi(sp.phuong, sp.quan ?? "Quận 5");
 
   const q = sp.q?.trim();
   const dienGiai = q ? parseQuery(q) : undefined;
@@ -176,7 +181,7 @@ export function docThamSo(deal: "ban" | "cho_thue", rawParams: Record<string, st
   }
 
   const vao = sp.vao ? VAO.find((x) => x.key === sp.vao)?.types : undefined;
-  const tang = sp.tang ? Number(sp.tang) || undefined : undefined;
+  const tang = sp.tang ? Math.round(Number(sp.tang)) || undefined : undefined;
   const pl = sp.pl ? PL.find((x) => x.key === sp.pl)?.statuses : undefined;
 
   // SRS-5.1zzzzzzz543 (audit ECC P2-10): `docThamSo` chưa bao giờ gán `nhan` — tiêu đề trang ghi "yên tĩnh · gần chợ" mà kết quả là cả kho.
@@ -187,10 +192,10 @@ export function docThamSo(deal: "ban" | "cho_thue", rawParams: Record<string, st
   const nhan = nhanThamSo.length > 0 ? nhanThamSo : (dienGiai?.filters.tags?.filter((s) => NHAN_HOP_LE.has(s)) ?? []);
 
   const coLocPN = !loai || loai.some((t) => oTheoLoai(t).phongNgu);
-  const pn = coLocPN && sp.pn ? Number(sp.pn) || null : null;
+  const pn = coLocPN && sp.pn ? Math.round(Number(sp.pn)) || null : null;
 
   const xep = XEP.find((x) => x.key === sp.xep) ?? XEP[0];
-  const page = Math.max(1, Number(sp.trang) || 1);
+  const page = Math.min(1000, Math.max(1, Math.floor(Number(sp.trang)) || 1));
 
   const truy: Truy = {
     deal,

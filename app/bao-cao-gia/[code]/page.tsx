@@ -5,6 +5,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { nemLoi } from "@/lib/doc-db";
 import { supabase } from "@/lib/supabase";
 import { ACCESS_LABEL, formatArea, formatPrice, TYPE_LABEL, zaloLink } from "@/lib/format";
 
@@ -55,8 +56,8 @@ const TOI_THIEU = 3;
 async function layBaoCao(code: string): Promise<BaoCao | null> {
   if (!/^[0-9A-Za-z]{6,12}$/.test(code)) return null;
   const { data, error } = await supabase.rpc("bao_cao_gia_quanh", { p_code: code.toUpperCase() });
-  if (error || !data) return null;
-  return data as BaoCao;
+  nemLoi(error, "báo cáo giá"); // SRS-5.1zzzzzzz562: DB lỗi không cache thành 404
+  return (data as BaoCao) ?? null;
 }
 
 const trieu = (v: number | null | undefined) => (v ? `${Math.round(v / 1_000_000).toLocaleString("vi-VN")} triệu/m²` : "-");

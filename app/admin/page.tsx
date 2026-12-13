@@ -13,6 +13,7 @@ import { PT_CHU, PT_MG } from "@/lib/phi";
 import { Suspense, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { docHet } from "@/lib/doc-db";
 import { supabase, type Listing } from "@/lib/supabase";
 import { formatArea, formatPrice, sanitizeDescription, TYPE_LABEL } from "@/lib/format";
 import UploadAnh from "@/components/UploadAnh";
@@ -409,13 +410,29 @@ function BanLamViec() {
   const load = async () => {
     void taiDangNhap();
     const d7 = new Date(Date.now() - 7 * 86400e3).toISOString();
+    type RawInterest = {
+      buyer_id: string;
+      listing_id: string;
+      listings?: {
+        id: string;
+        code: string | null;
+        legacy_code: string | null;
+        location_raw: string | null;
+        price_raw: string | null;
+        status: string | null;
+      } | null;
+    };
     const [pend, st, beatRes, errRes, tn, vc, nb, hg, ch, lx, kc, tk, hot, gt, buyRes, intRes, qtRes, tmRes, bnRes] = await Promise.all([
       supabase
         .from("listings")
         .select("id, code, ward, price_vnd, price_raw, area_m2, description, location_raw, created_at")
         .eq("status", "cho_thong_tin")
         .order("created_at", { ascending: false }).limit(50),
-      supabase.from("listings").select("status"),
+      // SRS-5.1zzzzzzz562: đếm ở DB — kéo cột status về đếm thì dừng ở 1.000 dòng.
+      Promise.all([null, "dang_ban", "cho_thong_tin"].map((s) => {
+        const q = supabase.from("listings").select("id", { count: "exact", head: true });
+        return s ? q.eq("status", s) : q;
+      })),
       supabase.from("bot_health").select("at").eq("who", "bridge-zca").maybeSingle(),
       supabase.from("bot_errors").select("id, at, source, status_code, detail")
         .order("at", { ascending: false }).limit(10),
@@ -465,9 +482,11 @@ function BanLamViec() {
         // (FR-175, quyết định chủ dự án 07/09), khách B thì mở Zalo Web.
         .select("id, name, zalo_user_id, preferences, notes, last_contact_at, created_at")
         .order("created_at", { ascending: false }).limit(100),
-      supabase
+      docHet<RawInterest>((tu, den) => supabase
         .from("interests")
-        .select("buyer_id, listing_id, listings(id, code, legacy_code, location_raw, price_raw, status)"),
+        .select("buyer_id, listing_id, listings(id, code, legacy_code, location_raw, price_raw, status)")
+        .order("buyer_id").order("listing_id").range(tu, den), "căn khách quan tâm")
+        .catch((e: Error) => { console.error(e); return [] as RawInterest[]; }),
       // FR-192: chỉ admin gọi được (hàm tự kiểm la_admin); lỗi thì để null, không làm vỡ trang.
       supabase.rpc("quota_tieu_hao"),
       // SRS-5.1zv: chữ-máy theo ngày × model (7 ngày), để quy ra đô đúng giá từng model.
@@ -503,12 +522,8 @@ function BanLamViec() {
     setKhachCan((kc.data ?? []) as KhachCan[]);
     setThongKe((tk.data ?? []) as ThongKe[]);
 
-    const rows = st.data ?? [];
-    setCounts({
-      tong: rows.length,
-      active: rows.filter((r) => r.status === "dang_ban").length,
-      cho: rows.filter((r) => r.status === "cho_thong_tin").length,
-    });
+    const [tong, active, cho] = st.map((r) => r.count ?? 0);
+    setCounts({ tong, active, cho });
 
     // Xử lý dữ liệu CRM
     type RawSeller = {
@@ -529,22 +544,10 @@ function BanLamViec() {
       last_contact_at: string | null;
       created_at: string;
     };
-    type RawInterest = {
-      buyer_id: string;
-      listing_id: string;
-      listings?: {
-        id: string;
-        code: string | null;
-        legacy_code: string | null;
-        location_raw: string | null;
-        price_raw: string | null;
-        status: string | null;
-      } | null;
-    };
 
     const rawBuyers = (buyRes.data ?? []) as RawBuyer[];
     const rawSellers = (nb.data ?? []) as unknown as RawSeller[];
-    const rawInterests = (intRes.data ?? []) as unknown as RawInterest[];
+    const rawInterests = intRes;
 
     const crmItems: KhachCrm[] = [];
     const seenZalo = new Set<string>();

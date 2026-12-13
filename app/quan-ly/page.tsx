@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase, type Listing } from "@/lib/supabase";
 import { formatPrice, sanitizeDescription } from "@/lib/format";
-import { WARDS } from "@/lib/geo"; // một danh sách phường cho cả web (FR-171 j)
+import { PHUONG_MOI } from "@/bot/supabase/functions/_shared/extraction/ds-phuong";
 import UploadAnh from "@/components/UploadAnh";
 import KhuMoiGioi from "@/components/KhuMoiGioi";
 
@@ -28,15 +28,19 @@ const STATUS_LABEL: Record<string, string> = {
 // Cột trang này hiển thị (02/10/2026: bỏ `select("*")` - vector `nhung` ~9,8 KB/dòng, `boc_tach` jsonb không dùng ở đây).
 const COT_TIN_CUA_TOI = "id, code, deal, district, ward, location_raw, price_raw, price_vnd, description, status, created_at";
 
+// SRS-5.1zzzzzzz562: cùng danh sách phường / xã MỚI với /admin/dang-tin — `listings.ward` xoá trống mọi tên khác ("Phường 1…15" cũ).
+const PHUONG = [...PHUONG_MOI].sort((a, b) => a[2].localeCompare(b[2], "vi") || a[0].localeCompare(b[0], "vi"));
+
 export default function Page() {
   const [email, setEmail] = useState<string | null | undefined>(undefined);
   const [sellerId, setSellerId] = useState<string | null>(null);
   const [mine, setMine] = useState<Listing[]>([]);
   const [rao, setRao] = useState("");
-  const [ward, setWard] = useState("Phường 1");
+  const [ward, setWard] = useState("");
+  const [deal, setDeal] = useState<"ban" | "cho_thue">("ban");
   // FR-174: địa bàn đã mở (Sài Gòn phường mới + Long An) — quận/huyện gõ tay,
   // không ghi cứng "Quận 5" nữa (nghiệm thu 04/09 bắt được chỗ sót của đợt 1).
-  const [quan, setQuan] = useState("Quận 5");
+  const [quan, setQuan] = useState("");
   const [priceRaw, setPriceRaw] = useState("");
   const [msg, setMsg] = useState("");
   // FR-96 (04/09/2026): up ảnh cho tin của mình — policy `storage_seller_own_insert`
@@ -75,11 +79,12 @@ export default function Page() {
       p_phuong: ward,
       p_quan: quan.trim(),
       p_gia: priceRaw.trim(),
+      p_deal: deal,
     });
     if (error || !data) return setMsg("Đăng không được: " + (error?.message ?? "không rõ lý do"));
     const tin = data as Listing & { can_chu_duyet?: boolean };
     setMine((m) => [tin, ...m]);
-    setRao(""); setPriceRaw(""); setQuan("Quận 5");
+    setRao(""); setPriceRaw(""); setWard(""); setQuan("");
     setMsg(tin.status === "dang_ban"
       ? `Tin #${tin.code} đã lên web.`
       : tin.can_chu_duyet
@@ -128,10 +133,24 @@ export default function Page() {
         />
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <label>
-            <span className="mb-1 block text-xs font-semibold text-mute">Phường (khu Quận 5 cũ - khu khác ghi trong câu rao)</span>
-            <select value={ward} onChange={(e) => setWard(e.target.value)}
+            <span className="mb-1 block text-xs font-semibold text-mute">Hình thức</span>
+            <select value={deal} onChange={(e) => setDeal(e.target.value as "ban" | "cho_thue")}
               className="w-full rounded-lg border border-line bg-white px-3 py-2.5">
-              {WARDS.map((w) => <option key={w}>{w}</option>)}
+              <option value="ban">Bán</option>
+              <option value="cho_thue">Cho thuê</option>
+            </select>
+          </label>
+          <label>
+            <span className="mb-1 block text-xs font-semibold text-mute">Phường / xã (tên mới)</span>
+            <select value={ward}
+              onChange={(e) => {
+                setWard(e.target.value);
+                const p = PHUONG.find(([, ten]) => ten === e.target.value);
+                if (p) setQuan(p[2]);
+              }}
+              className="w-full rounded-lg border border-line bg-white px-3 py-2.5">
+              <option value="">- chưa rõ -</option>
+              {PHUONG.map(([, ten, quanCu]) => <option key={ten} value={ten}>{ten} ({quanCu} cũ)</option>)}
             </select>
           </label>
           <label>
@@ -143,7 +162,7 @@ export default function Page() {
           <label>
             <span className="mb-1 block text-xs font-semibold text-mute">Giá rao (ghi tự nhiên)</span>
             <input value={priceRaw} onChange={(e) => setPriceRaw(e.target.value)}
-              placeholder="9 tỉ bớt lộc"
+              placeholder={deal === "ban" ? "9 tỉ bớt lộc" : "12 triệu / tháng"}
               className="w-full rounded-lg border border-line px-3 py-2.5 focus-visible:outline-2 focus-visible:outline-brand" />
           </label>
         </div>
@@ -163,7 +182,7 @@ export default function Page() {
                   #{l.code} · {l.description ? sanitizeDescription(l.description).slice(0, 60) : l.location_raw}
                 </p>
                 <p className="text-sm text-mute">
-                  {l.ward} · {formatPrice(l.price_vnd, l.price_raw)}
+                  {l.deal === "cho_thue" ? "Cho thuê" : "Bán"} · {[l.ward, l.district].filter(Boolean).join(", ") || "chưa rõ phường"} · {formatPrice(l.price_vnd, l.price_raw)}
                 </p>
               </div>
               <button

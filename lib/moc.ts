@@ -5,6 +5,7 @@
 //   sau sáp nhập 2025, phường / quận hiện ra trên trang lấy thẳng từ các tin quanh đó.
 // - Không viết lời giới thiệu tay. Mọi câu trên trang sinh từ số tin thật trong bán kính.
 import { unstable_cache } from "next/cache";
+import { docHet } from "@/lib/doc-db";
 import { MAP_COLS, supabase, TRANG_THAI_HIEN, type MapRow } from "@/lib/supabase";
 
 export type LoaiMoc = "benh_vien" | "cho" | "cong_vien" | "sieu_thi" | "truong_hoc";
@@ -101,7 +102,7 @@ export const tinGanMoc = unstable_cache(
     if (!m) return [];
     const d = BAN_KINH_KM / 111; // độ vĩ ~ 111 km
     const dLng = d / Math.cos((m.lat * Math.PI) / 180);
-    const { data } = await supabase
+    const rows = await docHet<MapRow>((tu, den) => supabase
       .from("tin_cong_khai")
       .select(MAP_COLS)
       .eq("deal", "ban")
@@ -111,8 +112,8 @@ export const tinGanMoc = unstable_cache(
       .lte("lat", m.lat + d)
       .gte("lng", m.lng - dLng)
       .lte("lng", m.lng + dLng)
-      .limit(1000);
-    return ((data ?? []) as MapRow[])
+      .order("id").range(tu, den), "tin gần địa danh"); // SRS-5.1zzzzzzz562
+    return rows
       .map((l) => ({ ...l, km: khoangCachKm(m, { lat: Number(l.lat), lng: Number(l.lng) }) }))
       .filter((l) => l.km <= BAN_KINH_KM)
       .sort((a, b) => a.km - b.km);
