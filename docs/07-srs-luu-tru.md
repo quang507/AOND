@@ -76,6 +76,15 @@ Chưa có: nhánh từ đánh giá ≤ 3 sao, `unfollow`.
 
 ## Nhật ký sửa (tiếp)
 
+### SRS-5.1zzzzzzz555 · Audit chat Zalo — đợt B: bật "người thật vào cuộc", lượt bị bỏ giữ cờ, giữ kết nối, nhiều tệp, logic bán, tài liệu dự án (27/11/2026)
+Chủ dự án 27/11: "Sửa đi". Không migration; lõi + bridge.
+- **Bridge (P1-1, P1-3, P1-14):** `selfListen: true` — admin gõ tay trên acc clone giờ tới lõi (`human_note`), bot nhường sân 30 phút; tin của chính bot nhận ra bằng msgId Zalo trả khi gửi + chữ chuẩn hoá (NFC, khoảng trắng), xét sau 2 s. `human_note` gửi `msg_id` (gửi lại không ghi hai lần), chờ 90 s. Tệp thứ hai trong một lần gom xả lượt có tệp trước (`xaTinGom`).
+- **Lượt chat (P1-13, P1-14, P1-15):** mốc nhường sân đặt ngay, không chờ khoá lượt; lượt bot đang soạn mà người thật vào cuộc thì bỏ lời bot, giữ lời khách. Lời khách lúc nhường sân / admin giữ vào lịch sử lõi; nạp lại lịch sử thì `human` / `ctv` là lời phía mình. Lượt bị bỏ (khách nhắn thêm / người thật vào) trả lại cờ "đã nói" (`Engine.CO_DA_NOI`, `listing_proposed`, xin chấm sao); cờ việc ngoài lời (đã báo admin, lọc khách) giữ.
+- **Giữ kết nối (P1-16):** vai theo hội thoại lõi (người mua chỉ khi phía mua bật, chưa rõ thì không gửi), LQC cho mọi vai, khách đã lọc (`_loc_khach`) không nhận tin chủ động, nhắc ghi cả hai id (bản trước một id null → mỗi lượt quét gửi lại).
+- **Logic bán:** P1-9 bản nháp đã duyệt thì "không đồng ý" / sửa tin không hạ tin; P1-10 vai hạ về chưa rõ cũng ghi DB; P1-11 `is_rental=false` ghi được khi kèm cụm khách nói rõ để bán (`bang_chung.is_rental`, kiểm như mọi ô) — false trơn (model điền mặc định) bỏ qua; P1-12 gọi lại sau "Sẽ BỎ" gộp theo ô (đo: bản cũ mất giá 12 tỷ); P0-4 vòng nền hỏi căn nào thì căn đang nói chuyển sang căn đó.
+- **P1-6 tài liệu dự án:** người không phải admin gửi trùng tiêu đề thì lưu bản "(người bán gửi)", không thay bản admin; bộ nhớ dự án gắn nhãn chưa chắc cho bản khách gửi. Chưa làm: duyệt `ut.media` từ khách.
+- **Kiểm:** bộ thử 26/26 + server 9/9 (provider giả, SQLite tạm); trên mã cũ trượt đúng các phép tương ứng; các bộ cũ (LLM 554, mua 552 / 553, đợt A 544, giọng) đạt; `do-prompt` 3/3 (+96 chữ / lượt do mô tả ô cho thuê). Agent rà độc lập: không lỗi nặng (lần mọi đường gửi tin — không đường nào làm bot tự nhường sân); 4 điểm đã vá: false trơn lật tin cho thuê, giữ kết nối đói lượt (rpc đọc 50 dòng, gửi tối đa 10, đọc vai hụt bỏ một khách), lượt lỗi lúc người thật vào vẫn gửi câu giữ chỗ, `_sau_da_hoi` (cũng ghi điều khách nói) giữ khi bỏ lời vì người thật. Chưa thử trên Zalo thật: nhận tin vọng lại của bot khi bật selfListen.
+
 ### SRS-5.1zzzzzzz554 · Tầng LLM: sửa P1-17..19 audit 25/11 — bước ghi bị cắt khi mới tra luật, Claude chậm không được nghỉ, phía mua tắt vẫn đọc lại form (27/11/2026)
 Chủ dự án 27/11: "Tiếp làm gọn vào" (sửa trước 29/11, khi Claude quay lại). Không migration.
 - **P1-17:** `agent_gop._vong_ghi` chỉ cắt theo giờ khi đã có lần gọi công cụ ghi — vòng đầu chỉ `tra_luat_o` / đọc rổ hàng mà chậm (dự phòng) thì bản trước dừng ở đó, kế hoạch rỗng, điều khách vừa nói không được ghi.

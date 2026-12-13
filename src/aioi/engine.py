@@ -1265,6 +1265,16 @@ _DAU_HIEU_NGHIA: dict[tuple[str, str], tuple[re.Pattern, str, str]] = {
         re.compile(r"xe hoi|o to|\bhxh\b"), "chua_ro",
         "Khách có nói rõ ô tô / xe hơi vào TỚI nhà được không? Chỉ nói độ rộng hẻm thì là KHÔNG."),
 }
+# SRS-5.1zzzzzzz565: mã CHUNG đọc ở lượt sau ("hẻm 5m", "có sổ hồng") không được đè mã CỤ THỂ khách đã nói ("hẻm xe hơi", "sổ hồng riêng") —
+# nói thêm một ý không phải đính chính. (ô, mã đã ghi, mã vừa đọc) → câu hỏi AI: khách có thật sự đính chính không. Không / hỏi hỏng → giữ mã cụ thể.
+_LUI_MA_CHUNG: dict[tuple[str, str, str], str] = {
+    ("duong_vao", "hem_xe_hoi", "hem"):
+        "Khách có nói ô tô / xe hơi KHÔNG vào tới nhà được (đính chính lời đã nói trước) không? Chỉ nói thêm bề rộng hẻm thì là KHÔNG.",
+    ("phap_ly_trang_thai", "so_hong_rieng", "so_hong"):
+        "Khách có nói sổ KHÔNG phải sổ riêng (đính chính lời đã nói trước) không? Chỉ nhắc lại là có sổ thì là KHÔNG.",
+    ("phap_ly_trang_thai", "so_hong_chung", "so_hong"):
+        "Khách có nói sổ KHÔNG phải sổ chung (đính chính lời đã nói trước) không? Chỉ nhắc lại là có sổ thì là KHÔNG.",
+}
 _HOI_O_PHAP_LY = ("Cụm khách nói có phải là thông tin về GIẤY TỜ pháp lý của căn (sổ hồng, sổ đỏ, hợp đồng mua bán, giấy tay, vi bằng, hoàn "
                   "công, thổ cư…) không? Nói mình là chủ nhà / chính chủ thì là KHÔNG.")
 # SRS-5.1zzzzzzz543 (audit ECC P2-8): SRS-530 ghi `\b` thành ký tự BACKSPACE (0x08) ở dòng này và bốn regex trên — `so` / `shr` / `shc` /
@@ -1326,6 +1336,10 @@ def _ghi_su_that_can(conv: "Conversation", plan: dict, loi_khach: list[str]) -> 
         if v in gia_tri and v != "chua_ro" and _vai_co_bang_chung(plan.get(f"{khoa}_trich_dan"), loi_khach):
             if khoa == "phap_ly_trang_thai" and v == "mo_ho" and loai_phap_ly(conv.prop.fields) is not None:
                 continue   # đã biết loại giấy (khách nói / ảnh sổ) thì câu chung chung sau không hạ xuống mơ hồ
+            lui = _LUI_MA_CHUNG.get((khoa, conv.prop.fields.get(f"_{khoa}") or "", v))
+            if lui and _ai_dong_y(lui, plan.get(f"{khoa}_trich_dan"), conv) is not True:
+                log.warning("Sự thật căn %s giữ %s, không lùi về %s", khoa, conv.prop.fields[f"_{khoa}"], v)
+                continue
             conv.prop.fields[f"_{khoa}"] = v
             if khoa == "duong_vao" and not conv.prop.fields.get("lo_gioi_hem"):
                 # SRS-5.1zzzzzzz484: ô tin đường vào theo ĐÚNG điều AI đọc (một nguồn) — thay luật từ khoá "địa chỉ có dấu /" của schema.
