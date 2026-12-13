@@ -17,6 +17,8 @@ from __future__ import annotations
 import io
 import logging
 import os
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Any
@@ -34,7 +36,9 @@ TOI_DA_VUNG = 12
 DIEN_TICH_VUNG_TOI_DA = 0.35   # khung lớn hơn 35 % ảnh = watermark phủ cả ảnh; inpaint sẽ phá ảnh → bỏ khung đó
 DUOI_ANH = (".jpg", ".jpeg", ".png", ".webp")
 HONG_TOI_DA = 3          # ảnh hụt quá số lượt này (tệp hỏng, mất object) → đánh dấu bỏ qua, khỏi chiếm chỗ ảnh mới mỗi lượt
+NGHI_MODEL_GIAY = 1800   # model hụt: ảnh đó nghỉ 30 phút rồi soát lại, không tính là ảnh hỏng (SRS-5.1zzzzzzz561)
 _hong: dict[str, int] = {}
+_nghi: dict[str, float] = {}
 
 SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -102,15 +106,15 @@ def chuan_vung(vung: Any) -> list[tuple[float, float, float, float]]:
     return ra[:TOI_DA_VUNG]
 
 
-def tim_vung(engine: Any, data: bytes, mime: str) -> tuple[bool, list[tuple[float, float, float, float]]]:
-    """(là giấy tờ?, các khung in đè). Model / JSON hỏng → (False, [])."""
+def tim_vung(engine: Any, data: bytes, mime: str) -> tuple[bool, list[tuple[float, float, float, float]]] | None:
+    """(là giấy tờ?, các khung in đè). Model / JSON hỏng → None: CHƯA soát, khác với ảnh sạch (SRS-5.1zzzzzzz561)."""
     try:
         kq = engine._provider.extract_media([(data, mime or "image/jpeg")], HUONG_DAN, SCHEMA)
     except Exception as e:  # noqa: BLE001
         log.warning("xoa_logo: model hụt (%s)", type(e).__name__)
-        return False, []
+        return None
     if not isinstance(kq, dict):
-        return False, []
+        return None
     return kq.get("la_giay_to") is True, chuan_vung(kq.get("vung"))
 
 
@@ -227,21 +231,36 @@ def _tai(kho: Any, bucket: str, khoa: str) -> tuple[bytes, str]:
         return r.read(), r.headers.get_content_type() or "image/jpeg"
 
 
+def _tai_nguon(kho: Any, bucket: str, khoa: str, khoa_goc: str) -> tuple[bytes, str, bool]:
+    """(byte, mime, gốc đã có sẵn?). SRS-5.1zzzzzzz561: `goc/` đã có bản chép (lượt trước ghi xong ảnh mà đánh dấu hụt) thì lấy bản đó làm nguồn
+    và không chép lại — bản trước chép đè ảnh ĐÃ sửa lên gốc, mất gốc và đóng dấu / che hai lần."""
+    try:
+        return (*_tai(kho, BUCKET_RIENG, khoa_goc), True)
+    except urllib.error.HTTPError as e:
+        if e.code not in (400, 404):
+            raise
+    return (*_tai(kho, bucket, khoa), False)
+
+
 def _danh_dau(kho: Any, mid: str, variants: dict) -> None:
     kho._request("PATCH", f"listing_media?id=eq.{mid}", data={"variants": variants}, prefer="return=minimal")
 
 
 def xu_ly_mot(engine: Any, kho: Any, kho_tep: SupabaseMediaStore, dong: dict) -> str:
-    """Xử lý một dòng `listing_media`. Trả "xong" / "bo_qua" / "loi" (lỗi: không đánh dấu, lượt sau thử lại)."""
+    """Xử lý một dòng `listing_media`. Trả "xong" / "bo_qua" / "loi" / "loi_model" (lỗi: không đánh dấu, lượt sau thử lại)."""
     mid, khoa = str(dong["id"]), str(dong["storage_path"])
     lid = khoa.split("/", 1)[0]
+    khoa_goc = f"{lid}/goc/{khoa.split('/', 1)[1]}"
     variants = dict(dong.get("variants") or {})
     try:
-        data, mime = _tai(kho, BUCKET_CONG_KHAI, khoa)
+        data, mime, co_goc = _tai_nguon(kho, BUCKET_CONG_KHAI, khoa, khoa_goc)
     except Exception as e:  # noqa: BLE001
         log.warning("xoa_logo: tải ảnh hụt (%s)", type(e).__name__)
         return "loi"
-    giay_to, vung = tim_vung(engine, data, dong.get("mime_type") or mime)
+    soat = tim_vung(engine, data, dong.get("mime_type") or mime)
+    if soat is None:
+        return "loi_model"
+    giay_to, vung = soat
     if giay_to:
         # SRS-5.1zzzzzzz544 (audit ECC chat Zalo P0-1): ảnh GIẤY TỜ nằm ở kho công khai là lỗi ở khâu cất (sổ đỏ không bao giờ lên web, §5) —
         # bản trước chỉ đánh dấu bỏ qua, ảnh sổ vẫn hiện web / gửi khách mua. Nay ẩn khỏi web (`listing_photos_v` lọc `an_khoi_web` — cả web
@@ -258,12 +277,12 @@ def xu_ly_mot(engine: Any, kho: Any, kho_tep: SupabaseMediaStore, dong: dict) ->
         _danh_dau(kho, mid, {**variants, "xoa_logo": ""})
         return "bo_qua"
     _, ct = _dinh_dang(khoa)
-    khoa_goc = f"{lid}/goc/{khoa.split('/', 1)[1]}"
     hd = {"apikey": kho.key, "Authorization": f"Bearer {kho.key}", "x-upsert": "true"}
     goc = _goc(kho)
     try:   # gốc vào bucket riêng TRƯỚC — chép hụt thì chưa đụng ảnh công khai
-        kho_tep._gui("POST", f"{goc}/storage/v1/object/{BUCKET_RIENG}/{urllib.parse.quote(khoa_goc)}", data,
-                     {**hd, "Content-Type": mime or ct})
+        if not co_goc:
+            kho_tep._gui("POST", f"{goc}/storage/v1/object/{BUCKET_RIENG}/{urllib.parse.quote(khoa_goc)}", data,
+                         {**hd, "Content-Type": mime or ct})
         kho_tep._gui("POST", f"{goc}/storage/v1/object/{BUCKET_CONG_KHAI}/{urllib.parse.quote(khoa)}", moi, {**hd, "Content-Type": ct})
     except Exception as e:  # noqa: BLE001
         log.warning("xoa_logo: ghi kho hụt (%s)", type(e).__name__)
@@ -289,7 +308,8 @@ def chay_mot_luot(engine: Any) -> list[str]:
     if not getattr(kho, "is_configured", False):
         return []
     dongs = kho._get("listing_media?bucket=eq.listing-public&an_khoi_web=is.false&mime_type=like.image*&variants->>xoa_logo=is.null"
-                     f"&select=id,storage_path,mime_type,variants&order=created_at.desc&limit={TOI_DA_MOT_LUOT}")
+                     f"&select=id,storage_path,mime_type,variants&order=created_at.desc&limit={TOI_DA_MOT_LUOT * 5}")
+    dongs = [d for d in dongs if _nghi.get(str(d.get("id")), 0) <= time.time()][:TOI_DA_MOT_LUOT]
     kho_tep = SupabaseMediaStore(_goc(kho), kho.key)
     ra: list[str] = []
     for d in dongs:
@@ -300,6 +320,8 @@ def chay_mot_luot(engine: Any) -> list[str]:
         except Exception as e:  # noqa: BLE001 — một ảnh hỏng không chặn ảnh khác
             log.warning("xoa_logo: ảnh hụt (%s)", type(e).__name__)
             kq = "loi"
+        if kq == "loi_model":
+            _nghi[mid] = time.time() + NGHI_MODEL_GIAY
         if kq == "loi":
             _hong[mid] = _hong.get(mid, 0) + 1
         if kq == "bo_qua_duoi" or _hong.get(mid, 0) >= HONG_TOI_DA:

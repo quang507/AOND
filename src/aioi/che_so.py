@@ -16,11 +16,12 @@ from __future__ import annotations
 
 import io
 import logging
+import time
 import urllib.parse
 from typing import Any
 
 from .kho_anh import BUCKET_RIENG, CANH_BAN_NHO, SupabaseMediaStore, ban_nho_480
-from .xoa_logo import DUOI_ANH, HONG_TOI_DA, _danh_dau, _dinh_dang, _goc, _tai, chuan_vung
+from .xoa_logo import DUOI_ANH, HONG_TOI_DA, NGHI_MODEL_GIAY, _danh_dau, _dinh_dang, _goc, _tai_nguon, chuan_vung
 
 log = logging.getLogger("aioi.che_so")
 
@@ -30,6 +31,7 @@ TOI_DA_MOT_LUOT = 10
 NOI_NGANG = 0.12    # theo bề ngang ảnh, mỗi bên — lần thử hai khung năm sinh trùm lên nhãn, hụt cả giá trị (lệch ~10 %)
 NOI_DOC = 0.008     # theo chiều cao ảnh, mỗi bên
 _hong: dict[str, int] = {}
+_nghi: dict[str, float] = {}
 
 SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -58,15 +60,15 @@ HUONG_DAN = (
     "không cần khoanh. Ảnh không phải giấy tờ thì la_giay_to=false và mảng vung rỗng.")
 
 
-def tim_vung(engine: Any, data: bytes, mime: str) -> tuple[bool, list[tuple[float, float, float, float]]]:
-    """(là giấy tờ?, các khung thông tin cá nhân). Model / JSON hỏng → (False, [])."""
+def tim_vung(engine: Any, data: bytes, mime: str) -> tuple[bool, list[tuple[float, float, float, float]]] | None:
+    """(là giấy tờ?, các khung thông tin cá nhân). Model / JSON hỏng → None: CHƯA soát, khác với ảnh sạch (SRS-5.1zzzzzzz561)."""
     try:
         kq = engine._provider.extract_media([(data, mime or "image/jpeg")], HUONG_DAN, SCHEMA)
     except Exception as e:  # noqa: BLE001
         log.warning("che_so: model hụt (%s)", type(e).__name__)
-        return False, []
+        return None
     if not isinstance(kq, dict):
-        return False, []
+        return None
     return kq.get("la_giay_to") is True, chuan_vung(kq.get("vung"))
 
 
@@ -97,26 +99,30 @@ def to_den(data: bytes, vung: list[tuple[float, float, float, float]], khoa: str
 
 
 def xu_ly_mot(engine: Any, kho: Any, kho_tep: SupabaseMediaStore, dong: dict) -> str:
-    """Xử lý một dòng `listing_media` giấy tờ. Trả "xong" / "bo_qua" / "loi" (lỗi: không đánh dấu, lượt sau thử lại)."""
+    """Xử lý một dòng `listing_media` giấy tờ. Trả "xong" / "bo_qua" / "loi" / "loi_model" (lỗi: không đánh dấu, lượt sau thử lại)."""
     mid, khoa = str(dong["id"]), str(dong["storage_path"])
     lid = khoa.split("/", 1)[0]
+    khoa_goc = f"{lid}/goc/{khoa.split('/', 1)[1]}"
     variants = dict(dong.get("variants") or {})
     try:
-        data, mime = _tai(kho, BUCKET_RIENG, khoa)
+        data, mime, co_goc = _tai_nguon(kho, BUCKET_RIENG, khoa, khoa_goc)
     except Exception as e:  # noqa: BLE001
         log.warning("che_so: tải ảnh hụt (%s)", type(e).__name__)
         return "loi"
-    giay_to, vung = tim_vung(engine, data, dong.get("mime_type") or mime)
+    soat = tim_vung(engine, data, dong.get("mime_type") or mime)
+    if soat is None:
+        return "loi_model"
+    giay_to, vung = soat
     moi = to_den(data, vung, khoa) if giay_to and vung else None
     if moi is None:
         _danh_dau(kho, mid, {**variants, "che_so": ""})
         return "bo_qua"
     _, ct = _dinh_dang(khoa)
-    khoa_goc = f"{lid}/goc/{khoa.split('/', 1)[1]}"
     hd = {"apikey": kho.key, "Authorization": f"Bearer {kho.key}", "x-upsert": "true"}
     goc = _goc(kho)
     try:   # gốc sang thư mục goc/ TRƯỚC — chép hụt thì chưa đụng ảnh đang lưu
-        kho_tep._gui("POST", f"{goc}/storage/v1/object/{BUCKET_RIENG}/{urllib.parse.quote(khoa_goc)}", data, {**hd, "Content-Type": mime or ct})
+        if not co_goc:
+            kho_tep._gui("POST", f"{goc}/storage/v1/object/{BUCKET_RIENG}/{urllib.parse.quote(khoa_goc)}", data, {**hd, "Content-Type": mime or ct})
         kho_tep._gui("POST", f"{goc}/storage/v1/object/{BUCKET_RIENG}/{urllib.parse.quote(khoa)}", moi, {**hd, "Content-Type": ct})
     except Exception as e:  # noqa: BLE001
         log.warning("che_so: ghi kho hụt (%s)", type(e).__name__)
@@ -139,7 +145,8 @@ def chay_mot_luot(engine: Any) -> list[str]:
     if not getattr(kho, "is_configured", False):
         return []
     dongs = kho._get(f"listing_media?bucket=eq.{BUCKET_RIENG}&media_type=eq.giay_to&mime_type=like.image*&variants->>che_so=is.null"
-                     f"&select=id,storage_path,mime_type,variants&order=created_at.desc&limit={TOI_DA_MOT_LUOT}")
+                     f"&select=id,storage_path,mime_type,variants&order=created_at.desc&limit={TOI_DA_MOT_LUOT * 5}")
+    dongs = [d for d in dongs if _nghi.get(str(d.get("id")), 0) <= time.time()][:TOI_DA_MOT_LUOT]
     kho_tep = SupabaseMediaStore(_goc(kho), kho.key)
     ra: list[str] = []
     for d in dongs:
@@ -150,6 +157,8 @@ def chay_mot_luot(engine: Any) -> list[str]:
         except Exception as e:  # noqa: BLE001 — một ảnh hỏng không chặn ảnh khác
             log.warning("che_so: ảnh hụt (%s)", type(e).__name__)
             kq = "loi"
+        if kq == "loi_model":
+            _nghi[mid] = time.time() + NGHI_MODEL_GIAY
         if kq == "loi":
             _hong[mid] = _hong.get(mid, 0) + 1
         if kq == "bo_qua_duoi" or _hong.get(mid, 0) >= HONG_TOI_DA:

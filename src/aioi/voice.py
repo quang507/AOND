@@ -24,10 +24,16 @@ AUDIO_EXTENSIONS = (
 )
 
 
+# SRS-5.1zzzzzzz561: "Invoice.pdf" chứa chữ "voice" → từng bị coi là tin thoại. Đuôi tài liệu / ảnh rõ ràng thì không phải âm thanh.
+_DUOI_KHONG_PHAI_AM = re.compile(r"\.(pdf|docx?|xlsx?|csv|pptx?|txt|zip|rar|jpe?g|png|webp|gif|heic)$")
+
+
 def is_audio_file(url_or_path: str, file_name: Optional[str] = None) -> bool:
     """Check if the URL, path, or file_name represents an audio file."""
     target = (file_name or "") + " " + (url_or_path or "")
     target = target.lower().strip()
+    if any(_DUOI_KHONG_PHAI_AM.search(re.split(r"[?#]", x or "")[0].strip().lower()) for x in (file_name, url_or_path)):
+        return False
     if any(ext in target for ext in AUDIO_EXTENSIONS):
         return True
     if re.search(r"voice|audio|ghi[_\s-]?am", target):

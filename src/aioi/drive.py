@@ -20,6 +20,7 @@ from .fetch import ALLOWED_TYPES, FetchError, _looks_broken
 
 _API = "https://www.googleapis.com/drive/v3"
 FOLDER_MIME = "application/vnd.google-apps.folder"
+TRAN_TRANG = 5   # SRS-5.1zzzzzzz561: thư mục Drive khách gửi có thể hàng vạn tệp — tối đa 5 trang × 100 tệp
 DEFAULT_MAX_FILES = 30  # cap how many files we pull from one folder
 
 
@@ -68,7 +69,7 @@ class DriveClient:
         q = quote(f"'{folder_id}' in parents and trashed = false")
         files: list[dict] = []
         page = ""
-        while True:
+        for _ in range(TRAN_TRANG):
             url = (f"{_API}/files?q={q}&fields=nextPageToken,files(id,name,mimeType,size)"
                    f"&pageSize=100&supportsAllDrives=true&includeItemsFromAllDrives=true"
                    f"&key={self._key}")
@@ -78,7 +79,8 @@ class DriveClient:
             files.extend(data.get("files", []))
             page = data.get("nextPageToken", "")
             if not page:
-                return files
+                break
+        return files
 
 
 def resolve_drive(

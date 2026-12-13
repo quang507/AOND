@@ -159,13 +159,16 @@ class DuPhongProvider(LLMProvider):
             return False
         return ((bay_gio or datetime.now(timezone.utc)).astimezone(timezone.utc) + timedelta(hours=7)).date() < moc
 
-    def _thu(self, viec: str, goi_chinh, goi_phu, can_anh: bool = False):
+    def _thu(self, viec: str, goi_chinh, goi_phu, can_anh: bool = False, chi_claude: bool = False):
+        """`chi_claude`: lượt có PDF, nguồn dự phòng không đọc được (SRS-5.1zzzzzzz561)."""
         chi_gemini = NGUON_LUOT.get() == CHI_GEMINI   # SRS-5.1zzzzzzz239: lượt bắn thử — không gọi Claude, chỉ Gemini
         bo_claude = chi_gemini or self.dang_chi_gemini()   # công tắc SRS-512: bỏ Claude, vẫn còn Groq sau Gemini
-        loi_chinh: BaseException | None = self._loi_nghi if time.time() < self._nghi_den else None
+        # SRS-5.1zzzzzzz561: Claude nghỉ vì CHẬM thì lượt PDF vẫn gọi Claude — bản trước một lượt chat chậm làm mọi khách mất đọc PDF 90 giây.
+        dang_nghi = time.time() < self._nghi_den and not (chi_claude and not _het_so_du(self._loi_nghi))
+        loi_chinh: BaseException | None = self._loi_nghi if dang_nghi else None
         if bo_claude:
             loi_chinh = None
-        elif time.time() >= self._nghi_den:
+        elif not dang_nghi:
             try:
                 return goi_chinh()
             except Exception as e:  # noqa: BLE001 — chỉ đổi đường với lỗi đổi model chữa được; còn lại ném lên
@@ -176,6 +179,8 @@ class DuPhongProvider(LLMProvider):
                     self._nghi_den, self._loi_nghi = time.time() + NGHI_CLAUDE_GIAY, e
                 elif _qua_han(e) or int(getattr(e, "status_code", 0) or 0) == 529:
                     self._nghi_den, self._loi_nghi = time.time() + NGHI_CLAUDE_CHAM_GIAY, e
+        if chi_claude:   # thử Gemini / Groq chỉ ném ValueError và ghi sổ "Gemini hỏng" oan
+            raise loi_chinh or ValueError("dự phòng chỉ đọc ảnh, không đọc PDF / tệp khác")
         loi = loi_chinh
         bat_dau = time.time()
         gemini_chinh = bo_claude or self.claude_het_tien()   # SRS-5.1zzzzzzz529: Claude hết tiền → Gemini dùng hạn của đường chính
@@ -427,8 +432,12 @@ class DuPhongProvider(LLMProvider):
         return self._thu("converse", lambda: self._chinh.converse(system, messages, tools, max_tokens), phu)
 
     @staticmethod
+    def _co_pdf(items: list[tuple[bytes, str]]) -> bool:
+        return any(not str(mime).startswith("image/") for _, mime in items)
+
+    @staticmethod
     def _anh(items: list[tuple[bytes, str]]) -> list[dict[str, Any]]:
-        if any(not str(mime).startswith("image/") for _, mime in items):
+        if DuPhongProvider._co_pdf(items):
             raise ValueError("dự phòng chỉ đọc ảnh, không đọc PDF / tệp khác")
         return [{"type": "image_url", "image_url": {"url": f"data:{mime};base64,{base64.b64encode(b).decode('ascii')}"}}
                 for b, mime in items]
@@ -440,7 +449,8 @@ class DuPhongProvider(LLMProvider):
             if not chu:
                 raise ValueError(f"{n.ten} đọc ảnh rỗng")
             return chu
-        return self._thu("describe_media", lambda: self._chinh.describe_media(items, instruction, max_tokens), phu, can_anh=True)
+        return self._thu("describe_media", lambda: self._chinh.describe_media(items, instruction, max_tokens), phu, can_anh=True,
+                         chi_claude=self._co_pdf(items))
 
     def group_media(self, items: list[tuple[bytes, str]], labels: list[str], instruction: str,
                     json_schema: dict[str, Any]) -> dict[str, Any]:
@@ -450,7 +460,8 @@ class DuPhongProvider(LLMProvider):
             tin = [{"role": "user", "content": [*noi, {"type": "text", "text": instruction}]}]
             v = _json_dau(self._hoi(n, model, khoa, instruction, tin, 4096, json_schema))
             return chuan_theo_schema(v, json_schema) if isinstance(v, dict) else {}
-        return self._thu("group_media", lambda: self._chinh.group_media(items, labels, instruction, json_schema), phu, can_anh=True)
+        return self._thu("group_media", lambda: self._chinh.group_media(items, labels, instruction, json_schema), phu, can_anh=True,
+                         chi_claude=self._co_pdf(items))
 
     def _phu_doc_anh(self, items: list[tuple[bytes, str]], instruction: str, json_schema: dict[str, Any]):
         def phu(n: Nguon, model: str, khoa: str) -> dict[str, Any]:
@@ -461,7 +472,7 @@ class DuPhongProvider(LLMProvider):
 
     def extract_media(self, items: list[tuple[bytes, str]], instruction: str, json_schema: dict[str, Any]) -> dict[str, Any]:
         return self._thu("extract_media", lambda: self._chinh.extract_media(items, instruction, json_schema),
-                         self._phu_doc_anh(items, instruction, json_schema), can_anh=True)
+                         self._phu_doc_anh(items, instruction, json_schema), can_anh=True, chi_claude=self._co_pdf(items))
 
     def extract_media_re(self, items: list[tuple[bytes, str]], instruction: str, json_schema: dict[str, Any]) -> dict[str, Any]:
         """Đọc ảnh RẺ (sticker, SRS-5.1zzzzzzz122): nguồn dự phòng miễn phí nhìn được ảnh (Gemini) TRƯỚC, Claude sau cùng khi tất cả hỏng."""

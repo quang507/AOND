@@ -12,6 +12,7 @@ import os
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 from typing import Any, Callable
 
@@ -63,6 +64,9 @@ def dem_token(resp: Any) -> dict[str, int] | None:
     lay = lambda k: int(getattr(u, k, 0) or 0)  # noqa: E731
     return {"p_in": lay("input_tokens"), "p_out": lay("output_tokens"),
             "p_cache_write": lay("cache_creation_input_tokens"), "p_cache_read": lay("cache_read_input_tokens")}
+
+
+CHO_GHI_LAI = (3.0, 15.0)   # giây chờ trước lần ghi lại thứ nhất, thứ hai (SRS-5.1zzzzzzz561)
 
 
 class SoToken:
@@ -143,10 +147,15 @@ class SoToken:
             ham(*args)
 
     def _rpc_an_toan(self, ten: str, body: dict[str, Any]) -> None:
-        try:
-            self._rpc(ten, body)  # type: ignore[misc]
-        except Exception as e:  # noqa: BLE001
-            print(f"   [💲 không gọi được {ten}: {type(e).__name__}]", file=sys.stderr, flush=True)
+        # SRS-5.1zzzzzzz561: dòng sổ lỗi từng rơi đúng lúc mạng chớp → `log_loi` chạy nền thử thêm 2 lần; beat thì phút sau có dấu mới.
+        for cho in (*(CHO_GHI_LAI if ten == "log_loi" and self._nen else ()), None):
+            try:
+                return self._rpc(ten, body)  # type: ignore[misc]
+            except Exception as e:  # noqa: BLE001
+                if cho is None or (isinstance(e, urllib.error.HTTPError) and e.code < 500):
+                    print(f"   [💲 không gọi được {ten}: {type(e).__name__}]", file=sys.stderr, flush=True)
+                    return
+                time.sleep(cho)
 
     def _gui_an_toan(self, body: dict[str, Any]) -> None:
         try:
