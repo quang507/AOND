@@ -379,6 +379,18 @@ def kiem_tra_phap_ly_so_tool(vao: dict[str, Any]) -> str:
     )
 
 
+def gia_can_dang_noi(conv: Any, engine: Any) -> int:
+    """Giá (đồng) căn người rao đang nói tới: đổi giá chữ bằng `parse_vnd` (luật tiền một nguồn), không tự đọc số bằng regex. Không có → 0."""
+    gia = str((getattr(getattr(conv, "prop", None), "fields", None) or {}).get("gia") or "").strip()
+    doi = getattr(getattr(engine, "_convstore", None), "_ngan_sach_vnd", None)
+    if not gia or doi is None:
+        return 0
+    try:
+        return int(doi(gia) or 0)
+    except Exception:  # noqa: BLE001 — không đổi được thì coi như chưa có giá, không báo số tiền
+        return 0
+
+
 def tinh_phi_moi_gioi_tool(conv: Any, vao: dict[str, Any], engine: Any = None) -> str:
     """Phí môi giới theo vai người rao — tỷ lệ một nguồn `revenue.SALE_FEE_RATE` / `RENTAL_FEE_MONTHS`."""
     gia_vnd = int(vao.get("gia_vnd") or 0)
@@ -386,15 +398,8 @@ def tinh_phi_moi_gioi_tool(conv: Any, vao: dict[str, Any], engine: Any = None) -
     if not vai and conv is not None:
         vai = getattr(getattr(conv, "user_type", None), "value", "") or ""
     thue = "thue" in str(vao.get("loai_giao_dich") or "ban").lower()
-    # Model không truyền giá → đổi giá chữ của căn bằng `parse_vnd` (luật tiền một nguồn), không tự đọc số bằng regex.
-    if gia_vnd <= 0 and conv is not None and engine is not None:
-        gia = str(getattr(getattr(conv, "prop", None), "fields", {}).get("gia") or "").strip()
-        doi = getattr(getattr(engine, "_convstore", None), "_ngan_sach_vnd", None)
-        if gia and doi is not None:
-            try:
-                gia_vnd = int(doi(gia) or 0)
-            except Exception:  # noqa: BLE001 — không đổi được thì báo tỷ lệ, không báo số tiền
-                gia_vnd = 0
+    if gia_vnd <= 0:   # model không truyền giá → giá căn đang nói
+        gia_vnd = gia_can_dang_noi(conv, engine)
     if thue:
         ty_le_str = f"{RENTAL_FEE_MONTHS:g}".replace(".", ",") + " tháng tiền thuê"
         phi = int(gia_vnd * RENTAL_FEE_MONTHS) if gia_vnd > 0 else 0

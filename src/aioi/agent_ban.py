@@ -9,6 +9,7 @@ Bổ sung bộ công cụ Function Calling cho luồng Ký gửi / Bán (SRS-5.1
 - dinh_gia_tham_khao: tra cứu khoảng giá thị trường/định giá sơ bộ (AVM) theo khu vực, đường, dự án và loại hình.
 - kiem_tra_phap_ly_so: tra cứu điều kiện pháp lý, sổ đỏ/sổ hồng, thế chấp ngân hàng, chưa hoàn công, vi bằng theo Luật Đất đai 2024.
 - tinh_phi_moi_gioi: tính phí môi giới minh bạch (bán 1%, thuê 0.75 tháng), khẳng định chính sách "Chỉ thu khi giao dịch thành công — 0 đồng trước".
+- tinh_thue_phi, tinh_vay_tra_gop (SRS-5.1zzzzzzz557): số tiền thuế phí sang tên và khoản vay của người mua, theo giá căn đang nói.
 
 Có trần như phía mua: tối đa `MAX_VONG` lần gọi model, ngừng tra sau `HAN_GIAY` giây; hết trần mà chưa có lời thì viết lời thường kèm kết quả đã
 tra. Chạy cho mọi người bán (công tắc AGENT_BAN gỡ ở Đợt 8)."""
@@ -108,6 +109,27 @@ CONG_CU: list[dict[str, Any]] = [
              "khu_vuc": {"type": "string", "description": "Khu vực BĐS"}
          },
          "required": ["gia_vnd"]
+     }},
+    # SRS-5.1zzzzzzz557: hai công cụ tính tiền vốn chỉ gắn phía mua — cùng hàm tính, khác chỗ lấy giá (căn người rao đang nói thay cho mã căn).
+    {"name": "tinh_thue_phi",
+     "description": "Tính SỐ TIỀN thuế, phí sang tên khi BÁN (thuế TNCN bên bán, trước bạ, công chứng, đăng bộ) và bên nào chịu. Không phải phí môi giới.",
+     "input_schema": {
+         "type": "object",
+         "properties": {
+             "gia_vnd": {"type": "number", "description": "Giá bán (VND); bỏ trống thì lấy giá căn đang nói"},
+             "can_duy_nhat": {"type": "boolean", "description": "true CHỈ KHI khách nói đây là nhà đất duy nhất của mình"}
+         }
+     }},
+    {"name": "tinh_vay_tra_gop",
+     "description": "Khách hỏi người mua căn này vay ngân hàng được bao nhiêu, cần vốn bao nhiêu, mỗi tháng trả bao nhiêu, lãi suất vay tham khảo.",
+     "input_schema": {
+         "type": "object",
+         "properties": {
+             "gia_vnd": {"type": "number", "description": "Giá bán (VND); bỏ trống thì lấy giá căn đang nói"},
+             "ty_le_vay": {"type": "number", "description": "Tỷ lệ vay (mặc định 0.7)"},
+             "so_nam": {"type": "integer", "description": "Số năm vay (mặc định 20)"},
+             "lai_suat_nam": {"type": "number", "description": "Lãi %/năm (mặc định 7.5)"}
+         }
      }}
 ]
 _TEN = {c["name"] for c in CONG_CU}
@@ -174,6 +196,25 @@ def _khoi(engine: Any, conv: Any, project: Any, ten: str, vao: dict[str, Any] | 
         lh = str(vao.get("loai_hinh") or "nha_pho")
         kv = str(vao.get("khu_vuc") or "")
         return dam_phan.goi_y_khoang_gia_dam_phan(gia_vnd, loai_hinh=lh, khu_vuc=kv, nguoi_hoi="ban")
+    if ten in ("tinh_thue_phi", "tinh_vay_tra_gop"):
+        from . import tai_chinh, thue_phi
+        from .dinh_gia import gia_can_dang_noi
+        gia_vnd = int(vao.get("gia_vnd") or 0)
+        if gia_vnd <= 0:
+            if getattr(getattr(conv, "prop", None), "is_rental", False):   # giá căn cho thuê là tiền thuê / tháng, không phải giá chuyển nhượng
+                return ("Căn đang nói là căn CHO THUÊ — không có thuế phí sang tên, không có khoản vay mua. Khách hỏi thuế cho thuê thì tra "
+                        "`kiem_tra_phap_ly_so`; khách hỏi trường hợp bán thì cần giá bán.")
+            gia_vnd = gia_can_dang_noi(conv, engine)
+        if ten == "tinh_thue_phi":
+            if gia_vnd <= 0:
+                return "Chưa có giá bán nên chưa tính ra tiền — khách cho biết giá thì tính được."
+            return thue_phi.dinh_dang_thue_phi_chat(gia_vnd, can_duy_nhat=vao.get("can_duy_nhat") is True)
+        tham_khao = tai_chinh.khoi_tai_chinh().strip()
+        if gia_vnd <= 0:
+            return tham_khao + "\n(Chưa có giá bán nên chưa tính trả góp — khách cho biết giá thì tính được.)"
+        return tham_khao + "\n\n" + tai_chinh.dinh_dang_vay_chat(
+            gia_vnd, ty_le_vay=float(vao.get("ty_le_vay") or 0.7), so_nam=int(vao.get("so_nam") or 20),
+            lai_suat_nam=float(vao.get("lai_suat_nam") or 7.5))
     return ""
 
 
