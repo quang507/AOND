@@ -273,7 +273,7 @@ O_THUONG = frozenset({
     "loai_hinh", "ma_so_can", "du_an", "duong", "phuong", "quan", "gan_nga_tu", "unit_type",
 })
 # Khoá ý khách giữ mô tả nguyên dù dài: nghĩa nằm ở mô tả, mã enum không tự nói đủ (SRS-493 so_ngang).
-Y_GIU_NGUYEN = frozenset({"so_ngang", "user_intent", "hoi_ngoai_viec", "con_ban", "hen_lai_luc", "tam_dung_den"})   # giờ hẹn → nhắc lại
+Y_GIU_NGUYEN = frozenset({"so_ngang", "user_intent", "hoi_ngoai_viec", "con_ban", "hen_lai_luc", "tam_dung_den", "hoi_ve"})   # giờ hẹn → nhắc lại
 
 
 def _tra_cong_cu(chia: dict[str, Any]) -> dict[str, Any]:

@@ -2916,10 +2916,9 @@ def operations_schema() -> dict[str, Any]:
             "hoi_ve": {
                 "type": "string",
                 "enum": ["phi", "uy_tin", "link_web", "tinh_hinh_ban", "dinh_gia", "diem_tin"],
-                "description": "Khách vừa hỏi về: phi = phí / hoa hồng của bên mình, hoặc chính sách gửi bán (bớt phí, hợp đồng môi giới, độc quyền, chia hoa hồng); uy_tin = công ty / uy tín / lừa đảo; "
-                "link_web = link tin / xem tin trên web; tinh_hinh_ban = chủ nhà hỏi đã có ai hỏi / quan tâm / xem căn mình chưa, "
-                "bán tới đâu (hỏi có bán được không, bao lâu bán được thì bỏ trống); diem_tin = khách hỏi điểm của tin, hạng người rao hay chuyện lên Top; dinh_gia = chủ nhà hỏi giá mình đưa cao hay thấp, giá thị trường khu đó bao nhiêu. Không hỏi những điều "
-                "đó thì bỏ trống.",
+                "description": "Khách vừa hỏi về: phi = phí / chính sách gửi bán của bên mình; uy_tin = công ty, lừa đảo không; link_web = link tin trên web; "
+                "tinh_hinh_ban = căn mình ĐÃ có ai hỏi / xem chưa; diem_tin = điểm tin, hạng, lên Top; dinh_gia = giá mình cao hay thấp, giá khu đó. "
+                "Hỏi có bán được không, bao lâu bán được, hay chuyện khác → bỏ trống.",
             },
             "hoi_phap_ly": {"type": "string", "enum": list(phap_ly.KHOA) + [phap_ly.KHAC],
                             "description": "Khách hỏi pháp lý / thủ tục / thuế phí nhà đất nói chung (hỏi vay, lãi suất, trả góp thì bỏ trống): khoá trong DANH MỤC PHÁP LÝ, "
