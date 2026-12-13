@@ -15,6 +15,7 @@ import urllib.parse
 import urllib.request
 
 from .anh_du_an import BoNhoAnhDaGui, _thong_tin
+from .ket_noi import mo
 
 log = logging.getLogger("aioi.anh_can")
 
@@ -43,7 +44,7 @@ def _goi_anh_can(ma: list[str]) -> list[dict]:
         f"{goc}/rest/v1/listing_photos_v?code=in.({ds})&select=code,url,is_cover,sort_order&order=is_cover.desc.nullslast,sort_order.asc",
         headers={"apikey": khoa, "Authorization": f"Bearer {khoa}"},
     )
-    with urllib.request.urlopen(req, timeout=5) as resp:
+    with mo(req, timeout=5) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 

@@ -1,6 +1,6 @@
 """Claude (Anthropic) implementation of the LLM abstraction.
 
-Defaults: Haiku 4.5 for fast 30-word chat, Opus 4.8 for vision/OCR-grade extraction.
+Model đọc từ `Settings` (một nguồn: bot/cau-hinh-loi.env): Sonnet 5.5 viết lời + bóc tách, Haiku 5.5 đọc ảnh / tài liệu.
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from typing import Any
 from ..config import Settings
 from ..imaging import downscale_image
 from ..so_token import SoToken
-from .base import KHONG_NGHI_LUOT, MODEL_CHAT_LUOT, TRONG_LUOT_CHAT, LLMProvider, Message, ToolCall, ToolTurn, tach_on_dinh
+from .base import KHONG_NGHI_LUOT, MODEL_CHAT_LUOT, TRONG_LUOT_CHAT, LLMProvider, LuotBiTuChoi, Message, ToolCall, ToolTurn, tach_on_dinh
 
 log = logging.getLogger(__name__)
 
@@ -96,7 +96,7 @@ class ClaudeProvider(LLMProvider):
                                   for nhan, han in HAN_CLAUDE_GIAY.items()}
         self._chat_model = settings.chat_model
         self._extract_model = settings.extract_model  # cheap model for structured extraction/ops
-        self._vision_model = settings.vision_model  # Opus 4.8 for vision/OCR-grade reads
+        self._vision_model = settings.vision_model
         # Mỗi lượt gọi ghi token + model thật vào sổ Supabase (cong_token) để /admin quy ra đô (SRS-5.1zzzzzzz49).
         self._so = SoToken.tu_cau_hinh(settings.supabase_url, settings.supabase_service_role_key)
         # SRS-5.1zzzzzzz244: model API từ chối tool_choice ép một công cụ ("tool_choice: type tool and any are not supported" — bắn thử
@@ -126,7 +126,7 @@ class ClaudeProvider(LLMProvider):
             kw = {**kw, "thinking": {"type": "between_tools"}}
         try:
             viec = "extract_luot" if nhan == "extract" and TRONG_LUOT_CHAT.get() else nhan
-            return self._client_theo_viec.get(viec, self._client).messages.create(**kw)
+            resp = self._client_theo_viec.get(viec, self._client).messages.create(**kw)
         except Exception as e:
             if tat_nghi and "thinking" in str(e):
                 self._khong_tat_nghi.add(str(kw.get("model")))
@@ -142,6 +142,13 @@ class ClaudeProvider(LLMProvider):
                 return self._tao(nhan, **kw)
             self._so.bao_loi(nhan, e)
             raise
+        if getattr(resp, "stop_reason", None) == "refusal":
+            # SRS-5.1zzzzzzz563: từ chối là HTTP 200, nội dung rỗng — bản trước đi tiếp như lượt thường: ô khách nói mất im lặng.
+            self._so.ghi(nhan, str(kw.get("model")), resp)
+            e = LuotBiTuChoi(f"model từ chối lượt này (loại: {getattr(getattr(resp, 'stop_details', None), 'category', None) or '?'})")
+            self._so.bao_loi(nhan, e)
+            raise e
+        return resp
 
     @staticmethod
     def _sys(system: str) -> list[dict[str, Any]]:
@@ -247,7 +254,7 @@ class ClaudeProvider(LLMProvider):
 
     def describe_media(self, items: list[tuple[bytes, str]], instruction: str,
                        max_tokens: int = 1024) -> str:
-        # Vision/OCR read on the Opus 4.8 model. Images are downscaled first (the API
+        # Vision/OCR read (`AIOI_VISION_MODEL`). Images are downscaled first (the API
         # has its own per-image size limits); a PDF goes as a document block. Multiple
         # files are read in ONE call so a batch costs a single request. `max_tokens` is
         # raised for full-document transcription (a multi-page phân lô needs headroom).

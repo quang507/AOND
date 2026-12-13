@@ -13,6 +13,8 @@ import logging
 import os
 import urllib.request
 
+from .ket_noi import mo
+
 log = logging.getLogger("aioi.giao_lo")
 
 
@@ -34,7 +36,7 @@ def giao_lo_cua(duong1: str, duong2: str) -> list[dict]:
         headers={"apikey": khoa, "Authorization": f"Bearer {khoa}", "Content-Type": "application/json"},
     )
     try:
-        with urllib.request.urlopen(req, timeout=5) as resp:
+        with mo(req, timeout=5) as resp:
             kq = json.loads(resp.read().decode("utf-8"))
     except Exception as e:  # noqa: BLE001 — tra ngã tư là phần thêm
         log.warning("giao_lo_cua lỗi: %s", e)

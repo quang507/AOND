@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from .base import CHI_GEMINI, NGUON_LUOT, LLMProvider, Message, ToolCall, ToolTurn, bo_ranh_gioi
+from .base import CHI_GEMINI, NGUON_LUOT, LLMProvider, LuotBiTuChoi, Message, ToolCall, ToolTurn, bo_ranh_gioi
 from .claude import chuan_theo_schema
 
 log = logging.getLogger(__name__)
@@ -84,7 +84,7 @@ def nen_doi_sang(e: BaseException) -> bool:
     """Lỗi đổi model chữa được: hết số dư / hạn mức, quá nhịp, quá tải, quá hạn, máy chủ lỗi. Cùng danh sách bot TS cũ (`nenDoiSang`)."""
     ma = int(getattr(e, "status_code", 0) or getattr(e, "ma", 0) or getattr(e, "code", 0) or 0)
     s = f"{type(e).__name__} {e}"
-    return (ma in (401, 402, 403, 429, 500, 502, 503, 504, 529)
+    return (isinstance(e, LuotBiTuChoi) or ma in (401, 402, 403, 429, 500, 502, 503, 504, 529)
             or bool(re.search(r"credit balance is too low|insufficient|quota|rate.?limit|overloaded|billing|timed? ?out|timeout"
                               r"|APIConnectionError|APITimeoutError|RateLimitError|InternalServerError", s, re.I)))
 

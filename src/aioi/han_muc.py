@@ -16,6 +16,8 @@ import time
 import urllib.request
 from typing import Any, Callable
 
+from .ket_noi import mo
+
 log = logging.getLogger("aioi.han_muc")
 
 TRAN_NGAY_MAC_DINH = 1000   # đúng con số bot TS và quota_tieu_hao() dùng khi Vault không có DAILY_MODEL_CALL_CAP
@@ -42,7 +44,7 @@ class HanMuc:
                 goc + ten, data=json.dumps(body).encode("utf-8"), method="POST",
                 headers={"apikey": service_key, "Authorization": f"Bearer {service_key}",
                          "Content-Type": "application/json"})
-            with urllib.request.urlopen(req, timeout=5) as r:
+            with mo(req, timeout=5) as r:
                 return json.loads(r.read().decode("utf-8") or "null")
 
         tran = TRAN_NGAY_MAC_DINH

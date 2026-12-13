@@ -34,6 +34,7 @@ TU_CHUNG_PHUONG = frozenset({"phuong", "xa", "thi", "tran", "p", "tt"})
 TU_CHUNG_DUONG = frozenset({"duong", "pho", "hem", "hxh", "ngo", "kiet"})
 
 
+from .ket_noi import mo   # noqa: E402
 from .chu import bo_dau   # noqa: E402 — một hàm bỏ dấu cho cả lõi (SRS-5.1zzzzzzz321)
 
 
@@ -212,13 +213,13 @@ class TraDiaDanh:
 
         def rpc(ten: str, payload: dict) -> list:
             req = urllib.request.Request(f"{goc}/rest/v1/rpc/{ten}", data=json.dumps(payload).encode("utf-8"), headers=hdr)
-            with urllib.request.urlopen(req, timeout=5) as r:
+            with mo(req, timeout=5) as r:
                 kq = json.loads(r.read().decode("utf-8"))
             return kq if isinstance(kq, list) else []
 
         def doc(bang: str, thamso: dict) -> list:
             req = urllib.request.Request(f"{goc}/rest/v1/{bang}?{urllib.parse.urlencode(thamso)}", headers=hdr)
-            with urllib.request.urlopen(req, timeout=5) as r:
+            with mo(req, timeout=5) as r:
                 kq = json.loads(r.read().decode("utf-8"))
             return kq if isinstance(kq, list) else []
 
@@ -625,7 +626,7 @@ def nhung_gemini(khoa: list[str], han_giay: float = 2.5) -> Callable[[str], list
             req = urllib.request.Request(URL_NHUNG, data=body,
                                          headers={"Content-Type": "application/json", "x-goog-api-key": k})
             try:
-                with urllib.request.urlopen(req, timeout=han_giay) as r:
+                with mo(req, timeout=han_giay) as r:
                     v = (json.loads(r.read().decode("utf-8")).get("embedding") or {}).get("values")
             except urllib.error.HTTPError as e:
                 loi = e

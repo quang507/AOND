@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 from typing import Callable, Any, TYPE_CHECKING
 
 from .chu import doc_so
+from .ket_noi import cung_luc, mo
 from .kho_anh import BUCKET_CONG_KHAI, BUCKET_RIENG, la_uuid
 from .mua import KhoNguoiMua
 from .revenue import ti_le_phi_chot
@@ -358,7 +359,7 @@ class SupabaseConversationStore(KhoNguoiMua):
         if prefer:
             headers["Prefer"] = prefer
         req = urllib.request.Request(full_url, data=body, headers=headers, method=method)
-        with urllib.request.urlopen(req, timeout=8) as resp:
+        with mo(req, timeout=8) as resp:
             content = resp.read()
             if content:
                 try:
@@ -976,7 +977,8 @@ class SupabaseConversationStore(KhoNguoiMua):
             return None
         lid = str(uuid.UUID(li.listing_id))
         dem = lambda bang, them="": len(self._get(f"{bang}?listing_id=eq.{lid}{them}&select=listing_id&limit=500"))  # noqa: E731
-        return {"quan_tam": dem("interests"), "hoi": dem("info_requests"), "hen_xem": dem("viewings", "&status=neq.cancelled")}
+        a, b, c = cung_luc(lambda: dem("interests"), lambda: dem("info_requests"), lambda: dem("viewings", "&status=neq.cancelled"))
+        return {"quan_tam": a, "hoi": b, "hen_xem": c}
 
     @staticmethod
     def _tin_goc_cua(conv: Conversation, li: Any) -> str:

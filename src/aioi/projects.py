@@ -17,6 +17,7 @@ import sqlite3
 import unicodedata
 
 from .chu import bo_dau
+from .ket_noi import mo
 from abc import ABC, abstractmethod
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -647,7 +648,7 @@ class SupabaseProjectStore(ProjectStore):
             data=json.dumps(body, ensure_ascii=False).encode("utf-8") if body is not None else None,
             headers={"apikey": self._key, "Authorization": f"Bearer {self._key}", "Content-Type": "application/json",
                      "Prefer": "resolution=merge-duplicates,return=minimal"})
-        with urllib.request.urlopen(req, timeout=10) as r:
+        with mo(req, timeout=10) as r:
             raw = r.read()
         return json.loads(raw.decode("utf-8")) if raw else None
 

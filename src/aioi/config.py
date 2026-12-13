@@ -54,7 +54,7 @@ def load_settings() -> Settings:
         provider=os.getenv("AIOI_LLM_PROVIDER", "claude").strip().lower(),
         anthropic_api_key=os.getenv("ANTHROPIC_API_KEY") or None,
         chat_model=chat_m,
-        vision_model=os.getenv("AIOI_VISION_MODEL", "claude-opus-4-8"),
+        vision_model=os.getenv("AIOI_VISION_MODEL", "claude-haiku-5-5"),
         extract_model=extract_m,
 
         google_api_key=os.getenv("GOOGLE_API_KEY") or None,

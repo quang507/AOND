@@ -20,6 +20,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from . import cau_mau
+from . import ket_noi
 from . import khoa_noi_bo
 from . import phap_ly
 from .anh_du_an import anh_gui_kem
@@ -1067,6 +1068,7 @@ def _chat_reply_that(payload: ZaloBridgePayload) -> ZaloBridgeResponse:
                 lam = lambda: _engine.handle(uk, van_gom)  # noqa: E731
         moc = len(_engine.conversation(uk).history)
         co_truoc = _engine.chup_co_da_noi(uk)
+        ket_noi.dem_lai()
         t0 = time.perf_counter()
         try:
             r = lam()
@@ -1074,6 +1076,7 @@ def _chat_reply_that(payload: ZaloBridgePayload) -> ZaloBridgeResponse:
         except Exception as e:  # noqa: BLE001
             loi_luot, sau_hong = e, len(_engine.conversation(uk).history)
         tong = int((time.perf_counter() - t0) * 1000)
+        mang = ket_noi.da_dem()
         thoi_gian = dict(getattr(_engine.conversation(uk), "do_luot", {}) or {})
         # SRS-5.1zzzzzzz279 (chủ dự án test mua 29/10: "cần mua nhà khu vực bình tân" rồi 6 giây sau "giá tầm 3 4 tỉ" — bot trả lời tin
         # đầu bằng "Ngân sách anh dự kiến … tầm bao nhiêu ạ?" rồi mới gợi căn): khách nhắn thêm TRONG LÚC bot soạn thì lời vừa soạn đã cũ —
@@ -1098,6 +1101,7 @@ def _chat_reply_that(payload: ZaloBridgePayload) -> ZaloBridgeResponse:
             return _dap_rong()
     thoi_gian["con_lai"] = max(0, tong - sum(thoi_gian.values()))
     thoi_gian["tong"] = tong
+    thoi_gian.update(mang)   # gọi Supabase mấy lần, tổng bao nhiêu ms — đã nằm trong các khâu trên (SRS-563)
     thoi_gian["cho_luot"] = cho_luot          # chờ lượt trước của cùng khách xong (khoa_luot)
     # SRS-5.1zzzzzzz279: lõi không cấu hình logging nên `info` không ra journal (SRS-233) — lượt chậm (≥ LUOT_CHAM_MS) ghi `warning` để biết chậm ở khâu nào.
     (log.warning if tong >= LUOT_CHAM_MS else log.info)("thời gian lượt (ms): %s", thoi_gian)   # chỉ con số — không dữ liệu khách

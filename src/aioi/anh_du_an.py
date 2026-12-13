@@ -19,6 +19,7 @@ import re
 import threading
 import time
 from .chu import bo_dau
+from .ket_noi import mo
 import urllib.request
 from dataclasses import dataclass, field
 
@@ -50,7 +51,7 @@ def _goi_match_projects(cau: str) -> list[dict]:
         data=json.dumps({"p_text": cau}).encode("utf-8"),
         headers={"apikey": khoa, "Authorization": f"Bearer {khoa}", "Content-Type": "application/json"},
     )
-    with urllib.request.urlopen(req, timeout=5) as resp:
+    with mo(req, timeout=5) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 

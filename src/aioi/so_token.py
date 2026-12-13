@@ -16,6 +16,8 @@ import urllib.error
 import urllib.request
 from typing import Any, Callable
 
+from .ket_noi import mo
+
 _LOG = os.getenv("AIOI_LOG_COST", "1") != "0"   # AIOI_LOG_COST=0 để tắt dòng log stderr
 
 # Token của MỘT lượt chat (SRS-5.1zzzzzzz130; nay chỉ cli.py in ra, SRS-195): engine.handle chạy cả lượt trên một luồng, nên cộng vào bộ nhớ của luồng đó.
@@ -91,7 +93,7 @@ class SoToken:
                 goc + ten, data=json.dumps(body).encode("utf-8"), method="POST",
                 headers={"apikey": service_key, "Authorization": f"Bearer {service_key}",
                          "Content-Type": "application/json"})
-            with urllib.request.urlopen(req, timeout=5) as r:
+            with mo(req, timeout=5) as r:
                 r.read()
 
         return cls(lambda body: rpc("cong_token", body), rpc=rpc)

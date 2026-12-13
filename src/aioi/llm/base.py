@@ -78,6 +78,10 @@ class ToolTurn:
     stop_reason: str = "end_turn"
 
 
+class LuotBiTuChoi(Exception):
+    """Model từ chối lượt này (HTTP 200, `stop_reason: refusal`): `content` rỗng hoặc dở dang, không dùng được — đổi sang model dự phòng (SRS-563)."""
+
+
 class LLMProvider(ABC):
     """Minimal surface the conversation engine needs.
 

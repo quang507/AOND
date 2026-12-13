@@ -73,7 +73,7 @@ Folder lồng tốt ở đây (con người đọc được, **ổn định** �
 
 ## Link ngoài người rao gửi (nhánh bán)
 Luồng **fetch → show → confirm → snapshot** phía người rao (mẫu trung thực/xác nhận §II, tái dùng pipeline vision/OCR):
-- Fetch link, mô tả/trích (ảnh → vision `AIOI_VISION_MODEL`, mặc định `claude-opus-4-8` ở `config.py`; PDF → OCR; trang → text), nói với người rao "Em thấy [X], đúng không?", và chỉ **khi xác nhận** mới thành dữ liệu. Nguyên tắc trung thực: "hình như" khi đoán, không khẳng định.
+- Fetch link, mô tả/trích (ảnh → vision `AIOI_VISION_MODEL`, mặc định `claude-haiku-5-5` ở `config.py`; PDF → OCR; trang → text), nói với người rao "Em thấy [X], đúng không?", và chỉ **khi xác nhận** mới thành dữ liệu. Nguyên tắc trung thực: "hình như" khi đoán, không khẳng định.
 - **Lưu snapshot nếu kích thước hợp lý** (cap cứng; stream + abort khi vượt) vào folder BĐS (`Khác/` hoặc `Pháp lý/`) kèm `{original_url, fetched_at, checksum, kind, status}`. Vượt cap → chỉ lưu tham chiếu.
 - **Rào chắn (phần rủi ro — fetch URL người dùng):** chống SSRF (chỉ http/https, phân giải DNS và chặn IP nội bộ, re-check redirect, fetch từ worker sandbox/giới-hạn-egress), timeout + allowlist content-type + cap kích thước; thất bại lịch sự với link cần đăng nhập/JS/video. "Đáng tin" = người rao xác nhận + đối soát, không phải điểm tin tự động.
 

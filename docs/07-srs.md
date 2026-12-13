@@ -843,6 +843,16 @@ lịch sử git hay `07-srs-luu-tru.md`. Muốn thêm một quyết định cứ
 
 Nhật ký sửa: chỉ giữ 10 mục mới nhất ở đây (mới nhất ở đầu, mỗi mục ≤ ~5 dòng); mục cũ hơn ở `docs/07-srs-luu-tru.md` — mã giữ nguyên, tìm bằng `grep -n "<mã> " docs/07*.md`. Bản đầy đủ của SRS-299…308 trước khi rút gọn (30/10): `git show 5c7d5ea:docs/07-srs.md`.
 
+### SRS-5.1zzzzzzz563 · Giữ kết nối Supabase, mức suy nghĩ `low`, model từ chối thì đổi đường (13/12/2026)
+
+- **`ket_noi.py`:** `mo()` thay `urlopen` ở mọi lượt gọi Supabase của lõi và lượt nhúng Gemini — bản trước bắt tay TLS lại mỗi lượt (đo trên 146: trung vị
+  ~440 ms, giữ kết nối ~130 ms). Lượt GET rớt kết nối thì mở lại một lần; lượt ghi không tự gửi lại. `tinh_hinh_tin` đọc ba bảng cùng lúc.
+- **`AIOI_EFFORT=low`** (chủ dự án 13/12: "Làm nhóm 1"; trước là `medium`, SRS-482). Ghi sót ô thì đổi lại một dòng `.env` trên 146.
+- **`stop_reason: refusal`** (HTTP 200, nội dung rỗng) → `LuotBiTuChoi`, ghi sổ lỗi, sang dự phòng. Bản trước đi tiếp như lượt thường, ô khách nói mất im lặng.
+- **Đọc ảnh:** 146 đã chạy Haiku 5.5 từ trước; mặc định trong code (Opus 4.8) và `bot/cau-hinh-loi.env` sửa cho khớp. `GEMINI_MODEL` ở đó cũng sửa theo SRS-517.
+- **Không làm: cache 1 giờ.** 72 lượt bot 14/11–13/12 chỉ 4 lượt cách nhau 5–60 phút, 8 lượt quá 1 giờ: ghi lại 12 × 1,25 ≈ 8 × 2 — không rẻ hơn. Đo lại khi có khách thật.
+- Log `thời gian lượt` thêm `mang_lan`, `mang_ms`. Kiểm: máy chủ giả (một kết nối cho ba lượt, 409, quá hạn, rớt kết nối, từ chối) đạt; chưa gọi model thật.
+
 ### SRS-5.1zzzzzzz562 · Web + quyền đọc DB: sửa lỗi audit 13/12 (13/12/2026)
 
 - DB (`20261213b`): `listing_photos_v` chạy quyền chủ view (anon đọc lỗi 42501 nên web không có ảnh từ 20/11); bỏ policy đọc công khai trên `listings` và
@@ -915,10 +925,3 @@ Chủ dự án 27/11: "Tiếp làm gọn vào" (sửa trước 29/11, khi Claude
 - **P1-18:** Claude quá hạn / 529 nghỉ 90 s (`NGHI_CLAUDE_CHAM_GIAY`; hết số dư vẫn 300 s, 429 không nghỉ) — bản trước mỗi lần gọi trong lượt lại chờ Claude từ đầu (lượt 65–160 s). Mỗi lần thử dự phòng hạn ≤ ngân sách còn lại (`_HET_DU_PHONG`; còn dưới 5 s thì thôi; quá hạn vì hết ngân sách không cho model nghỉ). Bóc tách Claude trong lượt chat (`TRONG_LUOT_CHAT`, đặt ở `Engine.handle`) hạn 30 s, ngoài lượt giữ 60 s.
 - **P1-19:** phía mua tắt thì form bán gọn đọc ra ý mua không đọc lại bằng form đầy đủ (kết quả vốn bị bỏ vì vai không thành buyer); bước viết đi vòng gộp như lượt lọc khách. `do-prompt`: lượt người mua 118.866 → 52.171 ký tự, 4 → 2 lần gọi.
 - **Kiểm:** bộ thử 28/28 (trên mã cũ trượt đúng 9 phép P1-17 / P1-18); bộ P1-P2 mua, P0 mua, SRS-544, giọng đều đạt; `do-prompt` 3/3. Chưa chạy với model thật.
-
-### SRS-5.1zzzzzzz553 · Phía mua: sửa 3 lỗi P1 + 6 lỗi P2 của audit 25/11 — câu trả lời bị đè, "Quận 1" ra Quận 10/12, bịa giá khi chưa có ngân sách… (27/11/2026)
-Chủ dự án 27/11: "Sửa P1/P2". Phía mua vẫn tắt; lúc sửa DB không có nhắc `followup`, câu khách chờ hay lịch xem nào mở. Migration `20261127a`.
-- **P1 câu trả lời trước bị huỷ:** trigger `info_request_bao_lai_khach` không huỷ nhắc chưa gửi nữa; mỗi câu trả lời một nhắc gắn cột mới `reminders.info_request_id`, `gui_nhac._cau_da_tra` đọc đúng câu đó (nhắc cũ không có cột thì đọc câu gần nhất như trước). **P1 "Quận 1" khớp Quận 10/11/12:** `tim_nha` so khu trọn tên trên chữ bỏ dấu (số không dính số khác; "Q1" / "Q.1" = "quan 1"); hai lọc PostgREST bên lõi (`_can_phu_hop_loc_cung`, `can_moi_khop`) dùng `imatch` với `mau_khu_tron`. Đo trên DB trước khi áp: "Quận 1" ra 10 căn toàn Quận 10 / 12 gắn "đúng khu vực", 0 căn Quận 1 (kho có 36). **P1 `tim_can` bịa giá:** bỏ "khẳng định có rổ hàng tốt" + giá m² từ bảng ước lượng cứng, bỏ "tầm tiền này nhiều lựa chọn" / "gợi ý khu sôi động"; chỉ đưa dự án có trong kho và hỏi tiêu chí còn thiếu.
-- **P2:** báo người phụ trách hụt thì lời đáp không nói "đã chuyển" và lượt mua kế báo lại (`bao_mua_ok`, `khoi_loc_khach(da_bao)`) · `mark_listing_interest` ghi cả căn `da_coc` · ngân sách thiếu đơn vị ("tầm 5") không tìm căn không trần giá nữa — `ngan_sach_chua_ro` → hỏi lại đơn vị; schema dặn AI ghi kèm đơn vị khách ngầm hiểu · hỏi cảm nhận sau xem: lúc chốt lịch AI đọc luôn ngày giờ buổi xem (`luc_xem`, cùng một lần `extract`), `chot_lich` ghi `slot`, trigger mới `viewings_hen_hoi_cam_nhan` xếp nhắc `feedback` 4 giờ sau (đổi giờ thì dời; lịch huỷ thì `gui_nhac` bỏ) · "8h–20h" trong lời nhắc → "8–21 giờ" như code · tin báo căn mới nói rõ căn "cần kiểm chứng thêm".
-- **Kiểm:** bộ thử P1/P2 49/49 (kho + model giả: khớp trọn khu, ngân sách thiếu đơn vị / không số / lỗi mạng, giờ xem, nhắc đúng câu, câu lịch không ra lịch, hỏi cảm nhận khi lịch huỷ, cờ kiểm chứng); P0 35/35, thử giọng 61/61, SRS-544 34/34, `do-prompt` 3/3; agent rà độc lập tìm 3 lỗi trước khi áp (câu lịch không ra lịch lộ mã `xac_nhan_lich` cho khách; `ngan_sach_chua_ro` chặn cả ngân sách không có số và lần `parse_vnd` lỗi mạng; giờ xem đã qua vẫn nhận) — đã sửa. Sau áp trên DB thật: "Quận 1" / "Q1" / "quan 1" đều ra 10 căn Quận 1 đúng khu; "Bình Thạnh", "Quận 10", "Quận 12" giữ đúng. `schema.sql` sinh lại khớp DB.
-- Còn mở: giờ xem để hỏi cảm nhận do AI đọc (nhầm tuần thì hỏi sai lúc); nhắc `reminders_hen_hoi_cam_nhan` (kind `viewing`) không ai tạo — để nguyên.
