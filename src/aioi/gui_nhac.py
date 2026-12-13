@@ -253,7 +253,7 @@ def chay_mot_luot(kho: Any, gui: Callable[[str, str], bool], xung_ho_cua: Callab
             continue
         ok = False
         try:
-            ok = bool(gui(zalo, chu))
+            ok = bool(gui(zalo, chu, f"nhac-{rid}"))
         except Exception as e:  # noqa: BLE001
             log.warning("gui_nhac: bridge hụt (%s)", type(e).__name__)
             _hut(kho, r, bay_gio, f"{type(e).__name__}: {e}")

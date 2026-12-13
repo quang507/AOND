@@ -302,7 +302,7 @@ Bản đồ ánh xạ đầy đủ 67 cột (nghĩa, khách nói ví dụ, ghi t
   AFTER: `trg_listings_bao_can_da_chot` (FR-108), `trg_listings_day_ro_ccrb`, `trg_pe_listings` (FR-70).
   Đã gỡ: `listing_insert_drip` (FR-129, `20261018i`), `bao_tin_moi_khop` (FR-64, `20261025h`).
 - Index lọc: `(deal, price_vnd)`, `(deal, status, access_type)`, `(deal, status, floors)`, `(district, status)`; index partial `(project_id, unit_code)` (không unique).
-- Policy: `anon_read_listings` chỉ `dang_ban | dang_quan_tam | da_coc | da_chot`; `listings_own_read/insert` (NMG tin của mình); `listings_admin_read/update/delete`.
+- Policy: không có policy đọc công khai (web đọc view `tin_cong_khai`, `20261213b`); `listings_own_read` (NMG tin của mình); `listings_admin_read/update/delete`.
 - Luật: `area_m2` là diện tích chính (chung cư = tim tường), `legal_area_m2` là công nhận — hai cột khác nhau; `description` giữ nguyên văn
   câu rao, không trigger nào sửa (FR-91/153). [LỊCH SỬ] Luật bậc nguồn cho fact (`chu_xac_nhan` > `admin` > `suy_doan`, FR-163 a,
   FR-164 a) chạy trên `listing_facts` + `bac_nguon()`, cả hai đã gỡ; nay ô tin chỉ ghi điều khách nói qua cổng bằng chứng của lõi (SRS-5.1zzzzzzz73).
@@ -468,13 +468,13 @@ media                [ĐÃ GỠ, 20261102a] -- bảng cũ đường OneDrive
 3. Hàm là nội bộ trừ khi chứng minh ngược lại: EXECUTE mặc định chỉ `service_role`/`postgres`; ngoại lệ cố ý là hàm thuần `immutable` (`bo_dau`, `boc_thong_so`,
    `khu_khop`, `seller_rank`, `chuan_hoa_*`…; `bac_nguon` đã gỡ), `log_loi` (web Next chạy bằng publishable key), `doc_danh_sach` (anon), `bao_cao_gia_quanh` (anon + authenticated, trang `/bao-cao-gia/[code]`, `20261113a`, SRS-5.1zzzzzzz455), và cho `authenticated`:
    `admin_dang_tin`, `tao_danh_sach`, `la_admin`, `tin_cua_toi`, `thu_muc_dau_uuid`, `parse_vnd`, `guess_property_type`. Mọi hàm ghim `search_path`.
-4. View công khai phải là **SECURITY DEFINER tự chứa** (`agents_public`; `listing_photos_v` nay `security_invoker`, anon đọc qua policy `listing_media_doc_cong_khai` — `20261112f`), chỉ lộ cột không định danh, chỉ tin đã lên kệ; view không dùng cho anon
+4. View công khai phải là **SECURITY DEFINER tự chứa** (`agents_public`; `listing_photos_v` — `20261213b`), chỉ lộ cột không định danh, chỉ tin đã lên kệ; view không dùng cho anon
    để `security_invoker` và revoke (`public_listings`, `media_mo_coi_*`; `public_media`, `listing_missing_facts`, `job_suc_khoe` không còn trong `schema.sql`).
    View admin (`nmg_hoat_dong`, `bds_hot`, `hoi_thoai_*`, `khach_can_nguoi_that`; `bot_do_tre` không còn trong `schema.sql` 28/10) gác `auth.role() = 'service_role'` hoặc email trong `admins` (FR-167 c).
 5. Vault không chạm anon: `get_secret()` chỉ `postgres`/`service_role`.
 6. Storage: `listing-private` không có route public; đọc duy nhất bằng signed URL 900 s do admin ký ở `/admin` (`storage_admin_private_all`, NFR-06). Bucket công khai:
    `storage_admin_public_all`; người bán chỉ INSERT/DELETE đường dẫn có thư mục đầu = UUID tin của mình (`tin_cua_toi(thu_muc_dau_uuid(name))`, FR-96).
-   `listing_media` công khai chỉ đọc được khi TIN đã lên kệ (`listing_media_doc_cong_khai`, FR-167 c).
+   ảnh công khai chỉ đọc qua `listing_photos_v` (TIN đã lên kệ, không `an_khoi_web`; FR-167 c).
 7. Cổng edge function (`_shared/gate.ts`): 3 function còn lại (`escalation-feed`, `geocode-listings`, `media-cleanup`) chỉ qua khi header `x-bridge-secret` khớp `BRIDGE_SECRET` (vé Bearer `service_role` đã bỏ 02/11/2026); đọc hụt hoặc chưa đặt secret thì
    chặn 503 + ghi `bot_errors` nguồn `<function> CONG DONG` (fail-closed, SEC-02), chỉ mở khi bật tay env `GATE_MO_KHI_CHUA_CO_BI_MAT=1` (ghi `<function> CONG MO`); bí mật đọc qua `docBiMat()` (env trước, Vault sau). Mọi hàm SQL gọi `net.http_post` tới function
    phải mang `x-bridge-secret`, trừ `canh_bao_ngoai` (FR-151 b, FR-167 b).
@@ -843,6 +843,39 @@ lịch sử git hay `07-srs-luu-tru.md`. Muốn thêm một quyết định cứ
 
 Nhật ký sửa: chỉ giữ 10 mục mới nhất ở đây (mới nhất ở đầu, mỗi mục ≤ ~5 dòng); mục cũ hơn ở `docs/07-srs-luu-tru.md` — mã giữ nguyên, tìm bằng `grep -n "<mã> " docs/07*.md`. Bản đầy đủ của SRS-299…308 trước khi rút gọn (30/10): `git show 5c7d5ea:docs/07-srs.md`.
 
+### SRS-5.1zzzzzzz562 · Web + quyền đọc DB: sửa lỗi audit 13/12 (13/12/2026)
+
+- DB (`20261213b`): `listing_photos_v` chạy quyền chủ view (anon đọc lỗi 42501 nên web không có ảnh từ 20/11); bỏ policy đọc công khai trên `listings` và
+  `listing_media` — web đọc `tin_cong_khai` / `listing_photos_v`; `dang_tin_web` thêm `p_deal`; `nhung_tick` lấy tin chưa nhúng trước (660 / 1.204 tin bị sót).
+- Web: lỗi đọc DB thì ném, không cache kết quả rỗng (`lib/doc-db.ts`); đọc quá 1.000 dòng; ô tìm và `/quan-ly` dùng tên phường mới; "từ 5 tỷ đến 8 tỷ", "3tr5";
+  `/thong-ke` cả kho, tách nhà / căn hộ / đất; số vay một nguồn `lib/vay.ts` khớp `tai_chinh.py`. Áp DB TRƯỚC web.
+- Kiểm: thử trong giao dịch huỷ (anon thấy ảnh, người lạ đọc 0 tin, admin đủ); `tsc`, `next build` đạt.
+
+### SRS-5.1zzzzzzz561 · Hạ tầng: cổng lõi 8795, cache người bán, gửi đúp, tải link, ảnh lúc nhường sân (13/12/2026)
+
+- Lõi sang `127.0.0.1:8795` (8000 / 8003 / 8010 trên 146 là của app khác; lúc lõi khởi động lại app đó trả lời thay). Bridge coi 404 / 405 / không phải JSON /
+  socket đóng của `/chat-reply` là lõi chưa lên → chờ ~60 giây. `mark_sent` gửi kèm uid. `/send` nhận `id`, cùng `id` trong 2 giờ chỉ gửi một lần.
+- `_save`: gặp 409 thì bỏ cache, ghi lại một lần; mỗi căn một `try`. Nạp 1.000 tin chat MỚI nhất. Che số / xoá logo: model hụt thì chưa đánh dấu xong, ảnh gốc
+  không bị chép đè. Tải link: chỉ IP công khai, hạn tính cả tiêu đề và chuyển hướng. Tệp khách gửi lúc bot im được cất vào kho riêng.
+- Sổ lỗi: listener Zalo chỉ ghi khi rớt bất thường; `log_loi` thử lại ở luồng nền.
+
+### SRS-5.1zzzzzzz560 · Phía mua: chủ nhà cũng mua được, đổi / huỷ lịch, nhiều khu, giờ nhắn chủ nhà (13/12/2026)
+
+- Vai bán chỉ giữ khi nháp đang CHỜ duyệt (`cho_duyet_ban_nhap`); căn của chính khách không bị gợi / báo. `cac_khu()` + `tim_nha` nhận nhiều khu ("Q7" = "Quận 7"),
+  sàn giá và căn loại trừ lọc trong DB.
+- Lịch xem: AI thấy lịch đang có, ghi giờ ĐẦY ĐỦ, code ghi đè; ô `huy_hen`; trigger `viewings_doi_gio_huy` báo admin; lịch đã chốt đổi giờ thì về `proposed`.
+- Chủ nhà chỉ được nhắn trong 8–21 giờ (`gio_gui_chu_nha`), tin admin đi ngay. Khoá câu chờ thêm khách (khách thứ hai hỏi cùng câu từng bị chặn).
+- `bao_can_moi`: mã có dấu gạch, thôi tìm thì không báo, xét hết khách, bỏ ID thử và số tư vấn. Migration `20261213a`.
+
+### SRS-5.1zzzzzzz559 · Phía bán: DB là nguồn trạng thái, không ghi nhầm căn, số nhà không vào bản tin (13/12/2026)
+
+- Admin ẩn / chốt tin, khách nhắn tiếp là tin tự lên lại → chỉ ghi `status` khi lượt đó khách đổi trạng thái (`Listing.doi_trang_thai`), còn lại lấy DB về phiên;
+  diện tích khách không đổi thì không đè số admin sửa.
+- "1.200 m2" lưu 1,2 → một hàm `chu.doc_so`. Rổ ≥ 2 căn mà lời không khớp căn nào → hỏi lại, không ghi (`_dich_lac`); khớp được theo quận / phường.
+- Số nhà của căn bỏ khỏi prompt soạn tin, khỏi bản nháp và mô tả (`dia_danh.bo_so_nha`).
+- Công cụ: căn thuê không dùng bảng giá bán / thuế bán; phí theo `vai_phi` + `muc_phi`; pháp lý là enum khoá thật, đọc bản DB. Mô tả bảy ô bị cắt được rút gọn rồi giữ
+  nguyên (bước ghi +770 ký tự, form mua −1.031).
+
 ### SRS-5.1zzzzzzz558 · Rút khối nhân vật + giọng 2.898 → 2.125 ký tự (13/12/2026)
 
 - Chủ dự án: "Rút đi". `giong.GIONG`: gộp đoạn "khách đang hăng kể" vào "nghe khách trước", còn một ví dụ (khách mua sợ rớt giá), viết gọn "lượt hỏi thông tin"
@@ -888,28 +921,3 @@ Chủ dự án 27/11: "Sửa P1/P2". Phía mua vẫn tắt; lúc sửa DB không
 - **P2:** báo người phụ trách hụt thì lời đáp không nói "đã chuyển" và lượt mua kế báo lại (`bao_mua_ok`, `khoi_loc_khach(da_bao)`) · `mark_listing_interest` ghi cả căn `da_coc` · ngân sách thiếu đơn vị ("tầm 5") không tìm căn không trần giá nữa — `ngan_sach_chua_ro` → hỏi lại đơn vị; schema dặn AI ghi kèm đơn vị khách ngầm hiểu · hỏi cảm nhận sau xem: lúc chốt lịch AI đọc luôn ngày giờ buổi xem (`luc_xem`, cùng một lần `extract`), `chot_lich` ghi `slot`, trigger mới `viewings_hen_hoi_cam_nhan` xếp nhắc `feedback` 4 giờ sau (đổi giờ thì dời; lịch huỷ thì `gui_nhac` bỏ) · "8h–20h" trong lời nhắc → "8–21 giờ" như code · tin báo căn mới nói rõ căn "cần kiểm chứng thêm".
 - **Kiểm:** bộ thử P1/P2 49/49 (kho + model giả: khớp trọn khu, ngân sách thiếu đơn vị / không số / lỗi mạng, giờ xem, nhắc đúng câu, câu lịch không ra lịch, hỏi cảm nhận khi lịch huỷ, cờ kiểm chứng); P0 35/35, thử giọng 61/61, SRS-544 34/34, `do-prompt` 3/3; agent rà độc lập tìm 3 lỗi trước khi áp (câu lịch không ra lịch lộ mã `xac_nhan_lich` cho khách; `ngan_sach_chua_ro` chặn cả ngân sách không có số và lần `parse_vnd` lỗi mạng; giờ xem đã qua vẫn nhận) — đã sửa. Sau áp trên DB thật: "Quận 1" / "Q1" / "quan 1" đều ra 10 căn Quận 1 đúng khu; "Bình Thạnh", "Quận 10", "Quận 12" giữ đúng. `schema.sql` sinh lại khớp DB.
 - Còn mở: giờ xem để hỏi cảm nhận do AI đọc (nhầm tuần thì hỏi sai lúc); nhắc `reminders_hen_hoi_cam_nhan` (kind `viewing`) không ai tạo — để nguyên.
-
-### SRS-5.1zzzzzzz552 · Phía mua: sửa 3 lỗi P0 của audit 25/11 — lệnh `#mã` nhầm khách, lịch tự chốt, lời chuyển lộ SĐT / số nhà / link (26/11/2026)
-Chủ dự án 26/11: "Sửa 3 lỗi P0 trước" (để bật lại `PHIA_MUA`). Phía mua vẫn tắt; lúc sửa DB không có câu khách chờ hay lịch xem nào mở.
-- **Lệnh admin "#mã: …" trả lời nhầm câu, nhầm khách:** bản cũ (`tra_loi_theo_ma`) lấy câu chờ MỚI NHẤT của căn bất kể khách nào / loại nào. Nay `cau_cho_theo_ma` đọc mọi câu khách mua đang chờ của tin; chỉ chuyển khi rõ MỘT câu. Tin có nhiều câu thì bot không chuyển, liệt kê từng câu kèm mã câu (4 ký tự đầu id), tên khách, câu hỏi / giờ lịch; admin nhắn lại "#<mã tin>/<mã câu>: …" (`lenh_tra_loi` nhận thêm phần "/xxxx"; mã tin có gạch nên mã câu đi sau "/").
-- **Admin trả lời gì cũng thành "lịch đã chốt":** trigger `info_request_bao_lai_khach` không tự chốt lịch nữa (migration `20261126g`). Lõi đọc lời admin bằng AI (`Engine._doc_y_chot_lich`, một lần `extract`): chỉ khi đồng ý đúng giờ khách hẹn mới chốt (`chot_lich`, chốt trước khi đặt câu trả lời). Lỗi / không chắc thì không chốt. `gui_nhac`: lịch `confirmed` → "đã chốt" như cũ; còn lại khách nhận NGUYÊN lời admin qua câu mẫu mới `bao_lich_chu_tra_loi` ("lịch này chưa chốt"). Lời đáp cho admin nói rõ đã chốt hay chưa.
-- **Lời chuyển hai chiều không che:** `mua.che_loi_chuyen` che SĐT / giấy tờ (`che_so_ca_nhan`), email, link, số nhà có chữ dẫn ("số nhà", "địa chỉ", "hẻm 12/3") và số nhà của chính căn ở mọi chỗ (trừ khi theo sau là đơn vị — "12 tỷ", "60m2" giữ nguyên). Áp ở câu khách hỏi khi ghi (`ghi_hoi_chu_nha` → tin nhắc chủ nhà / admin), câu trả lời khi ghi (`tra_loi_cau_hoi`, cả lệnh admin) và lần nữa khi soạn tin gửi khách (`gui_nhac`). Trần `TRAN_CAU_HOI_NGAY` = 10 câu một khách mua gửi chủ nhà mỗi 24 giờ. `dia_danh.SO_NHA_DAU` thành tên chung.
-- Còn lại trước khi bật `PHIA_MUA`: nhóm P1 / P2 phía mua của audit (huỷ câu trả lời trước khi có câu mới, "Quận 1" khớp Quận 10/11/12, `tim_can` bịa giá khi chưa có ngân sách…).
-- **Kiểm:** bộ thử P0 35/35 (kho + model giả: che / giữ nguyên, cú pháp lệnh, một câu / nhiều câu / mã câu sai, AI đồng ý / không / lỗi, soạn tin lịch chốt / chưa chốt); thử giọng 61/61 (gồm câu mẫu mới), SRS-544 34/34, `do-prompt` 3/3; import mọi module lõi.
-
-### SRS-5.1zzzzzzz551 · FDA tra cứu ngay trong lượt — đủ 11 công cụ; gỡ đường hẹn "em xem rồi nhắn lại" của BOA (26/11/2026)
-Chủ dự án 26/11: "bật hết, lỗi phía mua đang là cái gì". Đảo phần "FDA không tra trong lượt, hẹn BOA nhắn lại" của SRS-526 (quyết định 18/11 "làm giống sếp"). Lượt chat (bước viết của agent gộp, `agent_ban.chay`) có đủ công cụ: rổ hàng, bộ nhớ dự án, giá đã gửi, phí, tra dự án, dự án trong khu, pháp lý sổ, quy hoạch, phong thủy, định giá tham khảo, gợi ý đàm phán. Câu hỏi giá (`hoi_ve` = dinh_gia) về lại khối định giá (giá rao dự án / căn đang rao gần / gọi `dinh_gia_tham_khao`) kèm dòng gợi ý tra. Gỡ đường hẹn: ô `can_tra_cuu` (+ trích dẫn) của form đọc ý, khối `khoi_hen_tra_cuu`, việc ghi `_cho_tra_cuu`, tin BOA trả lời điều đã hẹn (`hoi_sau_dang.viet_tra_cuu` / `_tra_loi_tra_cuu`, `khoi_tra_hen`, `agent_ban.CONG_CU_BOA`), ngoại lệ `tra_hen` ở LQC, câu mẫu `tra_cuu_chua_co` (migration `20261126f`). Lúc gỡ DB không còn câu hẹn nào treo. `GIONG`: bỏ "so giá" khỏi ví dụ việc phải hẹn nhắn lại.
-- Lưu ý: định giá tham khảo và gợi ý đàm phán dùng bảng ước lượng cứng trong code (`dinh_gia._BANG_GIA_BENCHMARK`, `dam_phan._BIEN_DO`), chưa phải dữ liệu giao dịch — kết quả công cụ ghi "tham khảo"; có căn cùng loại đang rao gần thì số kho đứng trước. Mỗi lượt thêm 7 định nghĩa công cụ (phần cache) và có thể thêm vòng gọi công cụ.
-- Phía mua vẫn tắt (`PHIA_MUA`): nhóm lỗi phía mua của audit 25/11 chưa sửa.
-- **Kiểm:** import mọi module lõi; thử giọng 61/61 (3 phép của câu hết lượt tra cứu thay bằng 3 phép SRS-551), SRS-544 34/34, `do-prompt` 3/3 (nhân vật + giọng 2.906 → 2.898 / 3.000); `xuat-prompts` chạy được; chạy thử `dinh_gia_tham_khao` / `goi_y_dam_phan` với căn mẫu.
-
-### SRS-5.1zzzzzzz550 · Gỡ công tắc `FDA_TRA_CUU` và `AIOI_LENH_ZALO_CHO`; dòng `.env` cuối không ai đọc (26/11/2026)
-Chủ dự án 26/11: "có mấy cái tốt thì bật lại dc ko, gỡ cả 2 đi". Hành vi giữ như đang chạy (cả hai đang tắt). `FDA_TRA_CUU` (quay lui SRS-526, tắt từ 18/11): lượt chat chỉ có `CONG_CU_FDA_GIU`; muốn FDA tra thêm công cụ nào trong lượt thì thêm tên vào đó và bỏ đường hẹn BOA cho loại câu ấy. Bỏ luôn dòng gợi ý "có thể tra `dinh_gia_tham_khao`" (FDA không có công cụ này khi công tắc tắt). `AIOI_LENH_ZALO_CHO`: quyền gõ lệnh Zalo chỉ còn ID thử + admin trong bảng `admins`. Máy 146: bỏ `AIOI_CONG_CU_GUI_KHACH` khỏi `.env` (công tắc gỡ ở SRS-490; soát lại mọi khoá `.env` với mã đã bỏ chú thích — không còn khoá thừa).
-- Còn chờ chủ dự án: bật lại công cụ nào trong lượt (tra dự án, pháp lý sổ, quy hoạch, phong thủy đang hẹn BOA — vòng nền 10 phút); `dinh_gia_tham_khao` / `goi_y_dam_phan` phía bán không ai dùng (trái luật không khuyên giá).
-- **Kiểm:** import mọi module lõi; thử giọng 61/61, SRS-544 34/34, `do-prompt` 3/3.
-
-### SRS-5.1zzzzzzz549 · Gỡ nốt đồ thừa trong lõi: tham số / trường / phương thức không ai đọc; luật, bridge, edge function sạch (26/11/2026)
-Chủ dự án 26/11: "còn luật với code có cái nào ko xài ko". Dò thêm bằng vulture (biến, tham số, phương thức) và soát riêng: khoá từ điển, công tắc env, công cụ / khối prompt nhắc tới, tên trong CLAUDE.md / luật đang áp, bridge `index.mjs`, `_shared` của edge function, script. **Gỡ:** tham số `current_text` của `engine._detect_customer_pronoun` (13 chỗ gọi truyền mà hàm không đọc — xưng hô do lượt AI đọc từ SRS-54); `FetchedMedia.source_url`; `delete()` của `MediaStore` / kho cục bộ / kho Supabase (không đường nào gọi); tham số `loai_quy_hoach` của `quy_hoach.tra_cuu_quy_hoach_lo_gioi`; trường `thoi_gian_ms` trong lời đáp `/chat-reply` (bridge không đọc; số đo vẫn ghi log "thời gian lượt (ms)"); hằng `prompts.TU_LONG`.
-- Sạch: khối prompt / công cụ được nhắc đều có thật; CLAUDE.md / luật đang áp chỉ nhắc đồ đã gỡ trong câu ghi "đã gỡ"; bridge, `_shared`, script không còn tên chết. Giữ: `channel`, `sent_bubbles` (bridge gửi, hợp đồng API); các công tắc mặc định bật (tắt khẩn cấp).
-- Còn chờ chủ dự án: công tắc quay lui `FDA_TRA_CUU` (tắt từ 18/11), env `AIOI_LENH_ZALO_CHO` (chưa đặt lần nào), ba bản mã cũ trên máy 146.
-- **Kiểm:** import mọi module lõi; thử giọng 61/61, SRS-544 34/34, `do-prompt` 3/3; `xuat-prompts` chạy được.

@@ -3,7 +3,7 @@
 -- Sinh lại: gọi rpc xuat_schema() rồi ghi đè file này (CLAUDE.md).
 -- Đây là lưới an toàn để dựng lại từ số không, KHÔNG thay cho migration:
 -- thay đổi schema vẫn phải đi qua một file trong bot/supabase/migrations/.
--- Sinh lúc: 2026-11-27 16:39 (giờ VN)
+-- Sinh lúc: 2026-12-13 13:57 (giờ VN)
 
 -- ══ Extension ══
 create extension if not exists fuzzystrmatch with schema extensions;
@@ -1316,7 +1316,7 @@ create index if not exists idx_conversations_seller ON public.conversations USIN
 create index if not exists idx_listings_price_vnd ON public.listings USING btree (deal, price_vnd);
 create index if not exists info_requests_buyer_id_idx ON public.info_requests USING btree (buyer_id);
 create index if not exists info_requests_listing_id_idx ON public.info_requests USING btree (listing_id);
-CREATE UNIQUE INDEX info_requests_mot_cau_cho_idx ON public.info_requests USING btree (listing_id, question) WHERE (status = 'pending'::request_status);
+CREATE UNIQUE INDEX info_requests_mot_cau_cho_idx ON public.info_requests USING btree (listing_id, question, COALESCE(buyer_id, '00000000-0000-0000-0000-000000000000'::uuid)) WHERE (status = 'pending'::request_status);
 create index if not exists info_requests_sla_idx ON public.info_requests USING btree (sla_due_at) WHERE ((status = 'pending'::request_status) AND (sla_missed_at IS NULL));
 create index if not exists interests_listing_id_idx ON public.interests USING btree (listing_id);
 CREATE UNIQUE INDEX khach_gioi_thieu_ma_khach_key ON public.khach_gioi_thieu USING btree (ma_khach);
@@ -3141,7 +3141,7 @@ begin
 end $function$
 ;
 
-CREATE OR REPLACE FUNCTION public.dang_tin_web(p_mo_ta text, p_phuong text, p_quan text, p_gia text)
+CREATE OR REPLACE FUNCTION public.dang_tin_web(p_mo_ta text, p_phuong text, p_quan text, p_gia text, p_deal text DEFAULT 'ban'::text)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -3168,12 +3168,15 @@ begin
   if length(coalesce(p_phuong, '')) > 100 or length(coalesce(p_quan, '')) > 100 or length(coalesce(p_gia, '')) > 100 then
     raise exception 'Phường, quận, giá mỗi ô tối đa 100 ký tự.' using errcode = '22023';
   end if;
+  if coalesce(p_deal, 'ban') not in ('ban', 'cho_thue') then
+    raise exception 'Loại tin chỉ nhận bán hoặc cho thuê.' using errcode = '22023';
+  end if;
   select count(*) into v_hom_nay from listings where seller_id = v_seller and created_at > now() - interval '1 day';
   if v_hom_nay >= 20 then
     raise exception 'Mỗi tài khoản đăng tối đa 20 tin một ngày.' using errcode = '53400';
   end if;
   insert into listings (seller_id, deal, district, ward, description, price_raw, status, source, can_chu_duyet)
-  values (v_seller, 'ban', nullif(btrim(p_quan), ''), nullif(btrim(p_phuong), ''), v_mo_ta, nullif(btrim(p_gia), ''),
+  values (v_seller, coalesce(p_deal, 'ban')::listing_deal, nullif(btrim(p_quan), ''), nullif(btrim(p_phuong), ''), v_mo_ta, nullif(btrim(p_gia), ''),
           'cho_thong_tin', 'web', v_ma is null)
   returning * into l;
   return jsonb_build_object(
@@ -3818,6 +3821,20 @@ AS $function$
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.gio_gui_chu_nha(p timestamp with time zone)
+ RETURNS timestamp with time zone
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'public'
+AS $function$
+  -- Trong 8–21 giờ VN: chính lúc đó; ngoài khung: 8 giờ sáng kế tiếp (cùng khung với `gui_nhac` / `bao_can_moi` của lõi).
+  select case when extract(hour from t) between 8 and 20 then p
+              else (date_trunc('day', t) + case when extract(hour from t) < 8 then interval '8 hours' else interval '32 hours' end)
+                   at time zone 'Asia/Ho_Chi_Minh' end
+    from (select p at time zone 'Asia/Ho_Chi_Minh' as t) x
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.giu_khach(p_conversation_id uuid, p_giu boolean)
  RETURNS void
  LANGUAGE sql
@@ -4140,13 +4157,17 @@ begin
 
   -- 20261028c: CTV bỏ hẳn — vòng 2 là ADMIN quá hạn (mặc định 5 giờ): nhắc lại admin một lần + email.
   for r in
-    select q.id, q.question, q.buyer_id, q.listing_id, l.code,
+    select q.id, q.buyer_id, q.listing_id, l.code,
+           -- 20261213a: lịch xem chưa ai xác nhận cũng được nhắc lại, nói giờ khách hẹn thay cho mã nội bộ
+           case when q.question = 'xac_nhan_lich' then 'xác nhận lịch xem ' || coalesce((
+                  select v.time_text from viewings v where v.buyer_id = q.buyer_id and v.listing_id = q.listing_id
+                     and v.status in ('proposed', 'pending') order by v.created_at desc limit 1), '(chưa rõ giờ)')
+                else q.question end as question,
            b.zalo_user_id as buyer_uid, b.name as buyer_name
     from info_requests q
     join listings l on l.id = q.listing_id
     left join buyers b on b.id = q.buyer_id
     where q.status = 'pending' and q.source = 'buyer_ask' and q.assignee = 'admin'
-      and coalesce(q.question, '') <> 'xac_nhan_lich'
       and q.sla_due_at < now() and q.sla_missed_at is null
     limit 50
   loop
@@ -5555,7 +5576,8 @@ begin
   for r in
     select l.id, l.nhung_md5 from public.listings l
      where l.status in ('dang_ban', 'dang_quan_tam', 'da_coc')
-     order by l.updated_at desc nulls last
+     -- 20261213b: tin CHƯA nhúng đứng trước — bản cũ chỉ xét 300 tin cập nhật gần nhất, 660 tin ngoài cửa sổ không bao giờ được nhúng.
+     order by (l.nhung is null) desc, l.updated_at desc nulls last
      limit 300
   loop
     exit when v_gui >= v_tran;
@@ -5769,12 +5791,12 @@ begin
       update reminders set note = note || ' Khách hỏi thêm: "' || v_hoi || '".'
        where kind = 'escalation' and status = 'pending' and listing_id = new.listing_id
          and seller_id = v_seller
-         and created_at > now() - interval '15 minutes'
+         and (created_at > now() - interval '15 minutes' or due_at > now())   -- 20261213a: gom cả tin đang chờ tới sáng
       returning 1
     ) select count(*) into v_gom from g;
     if v_gom = 0 then
       insert into reminders (kind, listing_id, seller_id, due_at, note)
-      values ('escalation', new.listing_id, v_seller, now(),
+      values ('escalation', new.listing_id, v_seller, public.gio_gui_chu_nha(now()),
         '💬 ' || initcap(left(v_goi, 1)) || substr(v_goi, 2) || ' ơi, có khách đang hỏi căn ' || v_dia_chi
         || ': "' || v_hoi || '". ' || initcap(left(v_goi, 1)) || substr(v_goi, 2)
         || ' trả lời giúp em ở đây để em báo khách liền nha.');
@@ -6148,7 +6170,7 @@ begin
   if v_seller_zalo is not null and v_source is distinct from 'seed_thu' then
     new.assignee := 'seller';
     if new.source = 'buyer_ask' then
-      new.sla_due_at := now() + make_interval(hours => public.chu_nha_han_gio());
+      new.sla_due_at := public.gio_gui_chu_nha(now()) + make_interval(hours => public.chu_nha_han_gio());   -- 20261213a: hạn tính từ lúc chủ nhà được nhắn
     end if;
     return new;
   end if;
@@ -6701,18 +6723,20 @@ AS $function$
 $function$
 ;
 
-CREATE OR REPLACE FUNCTION public.tim_nha(p_deal text, p_loai text DEFAULT NULL::text, p_gia_max bigint DEFAULT NULL::bigint, p_khu text DEFAULT NULL::text, p_dt_min numeric DEFAULT NULL::numeric, p_pn_min integer DEFAULT NULL::integer, p_xe_hoi boolean DEFAULT false, p_vec double precision[] DEFAULT NULL::double precision[], p_limit integer DEFAULT 3, p_tien_ich text[] DEFAULT NULL::text[], p_tang_min integer DEFAULT NULL::integer)
+CREATE OR REPLACE FUNCTION public.tim_nha(p_deal text, p_loai text DEFAULT NULL::text, p_gia_max bigint DEFAULT NULL::bigint, p_khu text DEFAULT NULL::text, p_dt_min numeric DEFAULT NULL::numeric, p_pn_min integer DEFAULT NULL::integer, p_xe_hoi boolean DEFAULT false, p_vec double precision[] DEFAULT NULL::double precision[], p_limit integer DEFAULT 3, p_tien_ich text[] DEFAULT NULL::text[], p_tang_min integer DEFAULT NULL::integer, p_gia_min bigint DEFAULT NULL::bigint, p_loai_tru uuid[] DEFAULT NULL::uuid[])
  RETURNS TABLE(can jsonb, diem numeric, ly_do text)
  LANGUAGE sql
  STABLE SECURITY DEFINER
  SET search_path TO 'public', 'extensions', 'pg_temp'
 AS $function$
   -- 20261127a (SRS-553): khớp TRỌN tên khu trên chữ bỏ dấu — số không dính số khác ("quan 1" không khớp "quan 10"); "Q1" / "Q.1" → "quan 1".
+  -- 20261213a (SRS-560): p_khu nhận NHIỀU khu cách nhau ";" / "," — trúng khu nào cũng là đúng khu. p_gia_min / p_loai_tru lọc trước khi cắt p_limit.
   with khu as (
-    select case when v = '' then null
-                else '(^|[^0-9])' || regexp_replace(v, '([.^$|?*+()\[\]{}\\])', '\\\1', 'g') || '([^0-9]|$)' end as mau
-      from (select regexp_replace(regexp_replace(btrim(public.bo_dau(coalesce(p_khu, ''))), '\s+', ' ', 'g'),
-                                  '^(q|quan)\s*\.?\s*([0-9]{1,2})$', 'quan \2') as v) s
+    select '(^|[^0-9])(' || string_agg(regexp_replace(v, '([.^$|?*+()\[\]{}\\])', '\\\1', 'g'), '|') || ')([^0-9]|$)' as mau
+      from (select regexp_replace(regexp_replace(btrim(x), '\s+', ' ', 'g'),
+                                  '^(q|quan)\s*\.?\s*([0-9]{1,2})$', 'quan \2') as v
+              from regexp_split_to_table(public.bo_dau(coalesce(p_khu, '')), '[;,]') x) s
+     where v <> ''
   ),
   chon as (
     select l.*,
@@ -6735,6 +6759,8 @@ AS $function$
        and l.deal::text = p_deal
        and (p_loai is null or l.property_type::text = p_loai)
        and (p_gia_max is null or l.price_vnd <= p_gia_max)
+       and (p_gia_min is null or l.price_vnd is null or l.price_vnd >= p_gia_min)
+       and (p_loai_tru is null or l.id <> all(p_loai_tru))
   ),
   cham as materialized (
     select c.*, (c.d_khu + c.d_dt + c.d_pn + c.d_tang + c.d_xe + c.d_vec + c.d_ti)::numeric as d_tong from chon c
@@ -7166,7 +7192,8 @@ begin
   if v_listing is not null and new.buyer_id is not null and new.status in ('proposed', 'pending') then
     begin
       insert into info_requests (listing_id, buyer_id, question, status, source, assignee, sla_due_at)
-      values (v_listing, new.buyer_id, 'xac_nhan_lich', 'pending', 'buyer_ask', 'admin', null);
+      values (v_listing, new.buyer_id, 'xac_nhan_lich', 'pending', 'buyer_ask', 'admin',
+              now() + make_interval(hours => public.admin_han_gio()));   -- 20261213a: có hạn thì mới nhắc lại được
     exception when others then
       perform public.log_loi('viewings_xac_nhan_lich', left(sqlerrm, 400), null::integer);
     end;
@@ -7176,6 +7203,63 @@ begin
   perform public.email_admin('VIEWING', v_uid,
     'Khách: ' || coalesce(v_ten, '(chưa biết tên)') || E'\nGiờ hẹn: ' || v_gio
     || coalesce(E'\nSĐT khách: ' || new.phone, '') || E'\nTrạng thái: ' || new.status, v_listing);
+  return null;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.viewings_doi_gio_huy()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_listing uuid; v_code text; v_uid text; v_ten text; v_han timestamptz; v_huy boolean;
+begin
+  v_huy := new.status = 'cancelled' and old.status in ('proposed', 'pending', 'confirmed');
+  -- Đổi giờ = còn chờ xác nhận mà giờ khác, hoặc lịch đã chốt quay về chờ. Admin chốt lịch (status → confirmed) không vào đây.
+  if not v_huy and not (new.status in ('proposed', 'pending')
+                        and (new.time_text is distinct from old.time_text or old.status = 'confirmed')) then
+    return null;
+  end if;
+  select b.zalo_user_id, b.name into v_uid, v_ten from buyers b where b.id = new.buyer_id;
+  if public.la_id_thu(v_uid) then return null; end if;
+
+  select id, code into v_listing, v_code from listings
+   where id = new.listing_id or (new.listing_id is null and code = new.listing_code) limit 1;
+  v_code := coalesce(v_code, new.listing_code, '?');
+
+  -- Nhắc cũ của lịch này nói giờ cũ: bỏ. `feedback` giữ lại — lõi tự bỏ khi lịch không còn chốt, chốt lại thì trigger khác dời giờ.
+  update reminders set status = 'cancelled'
+   where viewing_id = new.id and status = 'pending' and kind in ('escalation', 'followup', 'viewing');
+
+  if v_listing is not null and new.buyer_id is not null then
+    if v_huy then
+      update info_requests set status = 'expired'
+       where listing_id = v_listing and buyer_id = new.buyer_id and question = 'xac_nhan_lich' and status = 'pending';
+    else
+      v_han := now() + make_interval(hours => public.admin_han_gio());
+      update info_requests set sla_due_at = v_han, sla_missed_at = null
+       where listing_id = v_listing and buyer_id = new.buyer_id and question = 'xac_nhan_lich' and status = 'pending';
+      if not found then
+        insert into info_requests (listing_id, buyer_id, question, status, source, assignee, sla_due_at)
+        values (v_listing, new.buyer_id, 'xac_nhan_lich', 'pending', 'buyer_ask', 'admin', v_han);
+      end if;
+    end if;
+  end if;
+
+  insert into reminders (kind, buyer_id, listing_id, viewing_id, due_at, note)
+  values ('escalation', new.buyer_id, v_listing, new.id, now(),
+    case when v_huy then
+      '🚫 Khách ' || coalesce(v_ten, '(chưa biết tên)') || ' HUỶ lịch xem #' || v_code || ' (' || coalesce(old.time_text, '?') || ')'
+      || case when old.status = 'confirmed' then ' — lịch này đã chốt, báo lại chủ nhà giúp em' else '' end || '.'
+    else
+      'Khách ' || coalesce(v_ten, '(chưa biết tên)') || ' ĐỔI GIỜ xem #' || v_code || ': ' || coalesce(new.time_text, '?')
+      || ' (trước là ' || coalesce(old.time_text, '?') || case when old.status = 'confirmed' then ', đã chốt' else '' end
+      || '), xác nhận lại với chủ nhà rồi nhắn em "#' || v_code || ': ok giờ" nha' end);
+  return null;
+exception when others then   -- báo hụt không được chặn khách đổi / huỷ lịch
+  perform public.log_loi('viewings_doi_gio_huy', left(sqlerrm, 400), null::integer);
   return null;
 end $function$
 ;
@@ -7759,7 +7843,7 @@ create or replace view public.bds_hot as
   GROUP BY l.id, l.code, l.ward, l.district, l.status
   ORDER BY (count(e.id) FILTER (WHERE e.at > (now() - '60 days'::interval))::integer) DESC, (max(e.at)) DESC NULLS LAST;
 
-create or replace view public.listing_photos_v with (security_invoker=true) as
+create or replace view public.listing_photos_v with (security_invoker=false) as
  SELECT l.code,
     (((url_kho_anh() || '/'::text) || m.bucket) || '/'::text) || m.storage_path AS url,
     m.storage_path AS path,
@@ -8021,6 +8105,8 @@ drop trigger if exists trg_pe_viewings on public.viewings;
 CREATE TRIGGER trg_pe_viewings AFTER INSERT ON public.viewings FOR EACH ROW EXECUTE FUNCTION trg_property_event();
 drop trigger if exists trg_viewings_bao_admin_va_email on public.viewings;
 CREATE TRIGGER trg_viewings_bao_admin_va_email AFTER INSERT ON public.viewings FOR EACH ROW EXECUTE FUNCTION viewings_bao_admin_va_email();
+drop trigger if exists trg_viewings_doi_gio_huy on public.viewings;
+CREATE TRIGGER trg_viewings_doi_gio_huy AFTER UPDATE OF time_text, status ON public.viewings FOR EACH ROW EXECUTE FUNCTION viewings_doi_gio_huy();
 drop trigger if exists trg_viewings_hen_hoi_cam_nhan on public.viewings;
 CREATE TRIGGER trg_viewings_hen_hoi_cam_nhan AFTER UPDATE OF status, slot ON public.viewings FOR EACH ROW EXECUTE FUNCTION viewings_hen_hoi_cam_nhan();
 
@@ -8171,10 +8257,6 @@ drop policy if exists kien_thuc_phap_ly_admin_sua on public.kien_thuc_phap_ly;
 create policy kien_thuc_phap_ly_admin_sua on public.kien_thuc_phap_ly as permissive for UPDATE to authenticated using (la_admin()) with check (la_admin());
 drop policy if exists listing_media_admin_all on public.listing_media;
 create policy listing_media_admin_all on public.listing_media as permissive for ALL to authenticated using (la_admin()) with check (la_admin());
-drop policy if exists listing_media_doc_cong_khai on public.listing_media;
-create policy listing_media_doc_cong_khai on public.listing_media as permissive for SELECT to anon, authenticated using (((bucket = 'listing-public'::text) AND (EXISTS ( SELECT 1
-   FROM listings l
-  WHERE ((l.id = listing_media.listing_id) AND (l.status = ANY (ARRAY['dang_ban'::text, 'dang_quan_tam'::text, 'da_coc'::text, 'da_chot'::text])))))));
 drop policy if exists listing_media_own_delete on public.listing_media;
 create policy listing_media_own_delete on public.listing_media as permissive for DELETE to authenticated using (((bucket = 'listing-public'::text) AND tin_cua_toi(listing_id)));
 drop policy if exists listing_media_own_insert on public.listing_media;
@@ -8185,8 +8267,6 @@ drop policy if exists listing_noi_bo_admin_read on public.listing_noi_bo;
 create policy listing_noi_bo_admin_read on public.listing_noi_bo as permissive for SELECT to authenticated using (la_admin());
 drop policy if exists views_own_all on public.listing_views;
 create policy views_own_all on public.listing_views as permissive for ALL to authenticated using ((auth_user_id = ( SELECT auth.uid() AS uid))) with check ((auth_user_id = ( SELECT auth.uid() AS uid)));
-drop policy if exists anon_read_listings on public.listings;
-create policy anon_read_listings on public.listings as permissive for SELECT to anon, authenticated using ((status = ANY (ARRAY['dang_ban'::text, 'dang_quan_tam'::text, 'da_coc'::text, 'da_chot'::text])));
 drop policy if exists listings_admin_delete on public.listings;
 create policy listings_admin_delete on public.listings as permissive for DELETE to authenticated using ((EXISTS ( SELECT 1
    FROM admins a
@@ -8521,9 +8601,9 @@ grant execute on function public.cung_quan_cu(a text, b text) to authenticated;
 grant execute on function public.cung_quan_cu(a text, b text) to service_role;
 revoke all on function public.dang_ky_moi_gioi_cap_ma() from public, anon, authenticated;
 grant execute on function public.dang_ky_moi_gioi_cap_ma() to service_role;
-revoke all on function public.dang_tin_web(p_mo_ta text, p_phuong text, p_quan text, p_gia text) from public, anon, authenticated;
-grant execute on function public.dang_tin_web(p_mo_ta text, p_phuong text, p_quan text, p_gia text) to authenticated;
-grant execute on function public.dang_tin_web(p_mo_ta text, p_phuong text, p_quan text, p_gia text) to service_role;
+revoke all on function public.dang_tin_web(p_mo_ta text, p_phuong text, p_quan text, p_gia text, p_deal text) from public, anon, authenticated;
+grant execute on function public.dang_tin_web(p_mo_ta text, p_phuong text, p_quan text, p_gia text, p_deal text) to authenticated;
+grant execute on function public.dang_tin_web(p_mo_ta text, p_phuong text, p_quan text, p_gia text, p_deal text) to service_role;
 revoke all on function public.dat_anh_bia(p_listing_id uuid, p_storage_path text) from public, anon, authenticated;
 grant execute on function public.dat_anh_bia(p_listing_id uuid, p_storage_path text) to service_role;
 revoke all on function public.day_ro_ccrb_toi_nmg(p_listing_id uuid) from public, anon, authenticated;
@@ -8575,6 +8655,8 @@ revoke all on function public.ghi_su_kien_bds(p_listing_id uuid, p_type text, p_
 grant execute on function public.ghi_su_kien_bds(p_listing_id uuid, p_type text, p_buyer_id uuid, p_meta jsonb) to service_role;
 revoke all on function public.giao_lo_cua(p_duong1 text, p_duong2 text, p_lat double precision, p_lng double precision) from public, anon, authenticated;
 grant execute on function public.giao_lo_cua(p_duong1 text, p_duong2 text, p_lat double precision, p_lng double precision) to service_role;
+revoke all on function public.gio_gui_chu_nha(p timestamp with time zone) from public, anon, authenticated;
+grant execute on function public.gio_gui_chu_nha(p timestamp with time zone) to service_role;
 revoke all on function public.giu_khach(p_conversation_id uuid, p_giu boolean) from public, anon, authenticated;
 grant execute on function public.giu_khach(p_conversation_id uuid, p_giu boolean) to authenticated;
 grant execute on function public.giu_khach(p_conversation_id uuid, p_giu boolean) to service_role;
@@ -8793,8 +8875,8 @@ revoke all on function public.tim_moc(p_tim text) from public, anon, authenticat
 grant execute on function public.tim_moc(p_tim text) to anon;
 grant execute on function public.tim_moc(p_tim text) to authenticated;
 grant execute on function public.tim_moc(p_tim text) to service_role;
-revoke all on function public.tim_nha(p_deal text, p_loai text, p_gia_max bigint, p_khu text, p_dt_min numeric, p_pn_min integer, p_xe_hoi boolean, p_vec double precision[], p_limit integer, p_tien_ich text[], p_tang_min integer) from public, anon, authenticated;
-grant execute on function public.tim_nha(p_deal text, p_loai text, p_gia_max bigint, p_khu text, p_dt_min numeric, p_pn_min integer, p_xe_hoi boolean, p_vec double precision[], p_limit integer, p_tien_ich text[], p_tang_min integer) to service_role;
+revoke all on function public.tim_nha(p_deal text, p_loai text, p_gia_max bigint, p_khu text, p_dt_min numeric, p_pn_min integer, p_xe_hoi boolean, p_vec double precision[], p_limit integer, p_tien_ich text[], p_tang_min integer, p_gia_min bigint, p_loai_tru uuid[]) from public, anon, authenticated;
+grant execute on function public.tim_nha(p_deal text, p_loai text, p_gia_max bigint, p_khu text, p_dt_min numeric, p_pn_min integer, p_xe_hoi boolean, p_vec double precision[], p_limit integer, p_tien_ich text[], p_tang_min integer, p_gia_min bigint, p_loai_tru uuid[]) to service_role;
 revoke all on function public.tin_can_geocode(p_limit integer) from public, anon, authenticated;
 grant execute on function public.tin_can_geocode(p_limit integer) to service_role;
 revoke all on function public.tin_can_hoi_con_ban(p_ngay integer, p_limit integer) from public, anon, authenticated;
@@ -8831,6 +8913,8 @@ revoke all on function public.van_ban_nhung(p_id uuid) from public, anon, authen
 grant execute on function public.van_ban_nhung(p_id uuid) to service_role;
 revoke all on function public.viewings_bao_admin_va_email() from public, anon, authenticated;
 grant execute on function public.viewings_bao_admin_va_email() to service_role;
+revoke all on function public.viewings_doi_gio_huy() from public, anon, authenticated;
+grant execute on function public.viewings_doi_gio_huy() to service_role;
 revoke all on function public.viewings_hen_hoi_cam_nhan() from public, anon, authenticated;
 grant execute on function public.viewings_hen_hoi_cam_nhan() to service_role;
 revoke all on function public.xa_tinh_khac_trong_chu(p text) from public, anon, authenticated;
