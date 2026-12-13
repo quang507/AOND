@@ -3574,7 +3574,9 @@ class Engine:
             web = self._trang_thai_web(conv) if is_listing_post else {"len_web": False}
             hoi_ve_khoi = khoi_kha_nang_ban(
                 dinh_gia_tham_khao_tool(self, conv, project, {"gia_chu_dinh_ban": gia_can_dang_noi(conv, self)}),
-                self._tinh_hinh_tin(conv) if web and web.get("len_web") else None, bool(conv.prop.is_rental))
+                self._tinh_hinh_tin(conv) if web and web.get("len_web") else None, bool(conv.prop.is_rental),
+                "nhà mặt tiền hay trong hẻm, hẻm rộng cỡ nào" if "lo_gioi_hem" in conv.prop.core_fields() and not conv.prop.fields.get("lo_gioi_hem")
+                else "" if conv.prop.is_rental or loai_phap_ly(conv.prop.fields) else "căn đang có loại giấy tờ gì")
         elif conv.hoi_ve_luot == "diem_tin":   # SRS-5.1zzzzzzz336: khách tự hỏi điểm / hạng / lên Top — lượt ngoài lúc ra tin có số để trả lời
             hoi_ve_khoi = ("\n\n=== ƯU TIÊN LƯỢT NÀY — KHÁCH HỎI ĐIỂM TIN / HẠNG / LÊN TOP: ===\n"
                            "Trả lời đúng điều khách hỏi bằng số ở khối ĐIỂM TIN ngay dưới, không hứa lên Top.\n" + self._khoi_diem_tin(conv, now))

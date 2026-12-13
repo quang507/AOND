@@ -848,6 +848,8 @@ Nhật ký sửa: chỉ giữ 10 mục mới nhất ở đây (mới nhất ở 
 - Nhắn thử SRS-564: khách nói "hẻm xe hơi", lượt sau nói thêm "hẻm 5m" → mã `duong_vao` lùi từ `hem_xe_hoi` về `hem`, lưới bản tin bắt lỗi oan "hẻm xe hơi", model viết lại
   (thêm ~13 giây) và bản tin mất luôn ý đó. "Sổ hồng riêng" rồi "có sổ hồng" cũng lùi về `so_hong` y vậy.
 - `_LUI_MA_CHUNG`: mã chung đọc sau chỉ thay mã cụ thể khi AI xác nhận khách ĐÍNH CHÍNH ("xe hơi không vô được"). AI nói không hoặc hỏi hỏng → giữ mã cụ thể.
+- Khối `khoi_kha_nang_ban` (SRS-564): nói rõ giá đã tra sẵn (model từng gọi lại công cụ định giá), và code chọn điều còn thiếu để hỏi (đường vào, rồi giấy tờ) —
+  để model tự chọn thì nó hỏi lại "mặt tiền hay hẻm" khi khách đã nói, bị viết lại.
 
 ### SRS-5.1zzzzzzz564 · Bỏ khối suy nghĩ giữa bước ghi và bước viết; trả lời thẳng "bán được không, bao lâu" (13/12/2026)
 

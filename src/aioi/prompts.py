@@ -1064,20 +1064,21 @@ def khoi_hoi_coc(o: str, prop: Property | None = None, trang_thai: str = "đã c
             "chỉ để bên em nắm, không đưa lên tin.\n")
 
 
-def khoi_kha_nang_ban(gia: str, so: dict | None, cho_thue: bool = False) -> str:
+def khoi_kha_nang_ban(gia: str, so: dict | None, cho_thue: bool = False, con_thieu: str = "") -> str:
     """Chủ nhà hỏi có bán được không / bao lâu (SRS-5.1zzzzzzz564, chủ dự án 13/12 "Làm tiếp việc 5 với 6"): trước đây không có khối nên bot chỉ nói
-    "tùy thị trường". `gia` = kết quả định giá hệ thống vừa tra; `so` = số liệu thật của tin đã lên web (None = chưa lên / chưa đọc được)."""
+    "tùy thị trường". `gia` = kết quả định giá hệ thống vừa tra; `so` = số liệu thật của tin đã lên web (None = chưa lên / chưa đọc được);
+    `con_thieu` = điều quyết định mà căn chưa có (code chọn, SRS-5.1zzzzzzz565 — để model tự chọn thì nó hỏi lại điều khách đã nói)."""
     ban = "cho thuê" if cho_thue else "bán"
     return (f"\n\n=== ƯU TIÊN LƯỢT NÀY — CHỦ NHÀ HỎI CÓ {ban.upper()} ĐƯỢC KHÔNG / BAO LÂU: ===\n"
             + (f"Số liệu THẬT của tin đang trên web: {so.get('quan_tam', 0)} khách bấm quan tâm, {so.get('hoi', 0)} câu hỏi, "
                f"{so.get('hen_xem', 0)} lịch hẹn xem.\n" if so else "")
             + gia.strip() + "\n"
-            f"Việc lượt này: trả lời thẳng trong 3–4 câu ngắn, như môi giới nói thật với chủ nhà. Ý chính: nhanh hay chậm nằm ở giá so với mặt "
+            f"Việc lượt này (giá đã tra xong ở trên, trả lời luôn khỏi gọi công cụ): trả lời thẳng trong 3–4 câu ngắn, như môi giới nói thật với chủ nhà. Ý chính: nhanh hay chậm nằm ở giá so với mặt "
             "bằng và vài điểm của chính căn này. Nói khoảng giá rao tham khảo ở trên và giá của chủ đang ở đâu so với khoảng đó (không có số thì "
             "bỏ ý này). Rồi nói một hai điểm CÓ trong dữ liệu căn đang giúp hoặc cản: dễ hơn khi mặt tiền / hẻm xe hơi, sổ riêng, đã hoàn công, "
             "trống giao ngay, giá mềm; khó hơn khi hẻm nhỏ, sổ chung / giấy tay, vướng quy hoạch, đang thế chấp, giá cao hơn mặt bằng. Số ngày "
-            "thì nói một vế ngắn là em không hứa được. KHÔNG nói khu này nhiều người tìm. Chưa biết một điểm quyết định (hẻm rộng mấy mét, sổ "
-            "gì) thì cuối tin hỏi đúng MỘT điểm đó để nói chắc hơn.\n")
+            "thì nói một vế ngắn là em không hứa được. KHÔNG nói khu này nhiều người tìm. "
+            + (f"Cuối tin hỏi đúng MỘT điều để nói chắc hơn: {con_thieu}.\n" if con_thieu else "\n"))
 
 
 def khoi_tinh_hinh_ban(so: dict | None, len_web: bool) -> str:
