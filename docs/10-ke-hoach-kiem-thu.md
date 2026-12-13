@@ -31,7 +31,7 @@ quyết định câu vào → trường ra, bắt buộc chạy lại trước k
 |---|---|---|---|
 | API contract | schema SRS-4.x; request_id trùng → trả kết quả cũ, không nhân đôi; mã 404/409 | FR-41/43 | TS-WEB2 (S); TS-IDEM (đã ngừng 28/10/2026, xem §10.7.0) |
 | Database | RLS: anon chỉ đọc tin lên kệ + media công khai của tin đó; unique/enum/CHECK; trigger toàn vẹn | SRS-3.9, FR-113/116/163/167 | TS-SEC, TS-SEC2, TS-TOANVEN |
-| Webhook Zalo | [deprecated 28/10/2026] `zalo-webhook` gỡ 18/10/2026; kênh là bridge zca-js gọi lõi `127.0.0.1:8000` (OPEN-33, OPEN-34 đóng) | SRS-4.4 | — |
+| Webhook Zalo | [deprecated 28/10/2026] `zalo-webhook` gỡ 18/10/2026; kênh là bridge zca-js gọi lõi `127.0.0.1:8795` (OPEN-33, OPEN-34 đóng) | SRS-4.4 | — |
 | Hàng đợi | worker sập / hết lượt thử → 0 tin mất (dựng cảnh sập bằng tay, không giết được instance Edge Function) | NFR-04, FR-166 | TS-JOB (đã ngừng 28/10/2026, xem §10.7.0) |
 | Kho file | signed URL ≤15 phút; bucket riêng không đọc thẳng; adapter đổi backend không đụng bot | NFR-06, FR-111/165 | TS-KHO, TS-WEB2 (P) |
 | Migration | chạy được trên project trống + có dữ liệu; không phá dữ liệu cũ | — | TS-SEC sau mỗi migration |

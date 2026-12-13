@@ -23,7 +23,7 @@ Hàm `server.chat_reply`, theo đúng thứ tự trong code.
 ```mermaid
 flowchart TD
   Z["Zalo cá nhân<br/>số ký gửi / số tư vấn"] --> BR["bridge zca-js<br/>bot/bridge-zca/index.mjs"]
-  BR -->|"POST 127.0.0.1:8000/chat-reply<br/>text · ảnh · file · sticker · so_nhan · gioi_tinh"| MS{"mark_sent?"}
+  BR -->|"POST 127.0.0.1:8795/chat-reply<br/>text · ảnh · file · sticker · so_nhan · gioi_tinh"| MS{"mark_sent?"}
   MS -->|có| R0["trả rỗng"]
   MS -->|không| HM{"_han_muc.cho_phep<br/>trần lượt người / ngày"}
   HM -->|vượt| R0

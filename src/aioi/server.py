@@ -4,7 +4,7 @@ Serves:
   - POST /message: native AOND API
   - POST /chat-reply: full compatibility endpoint with Zalo Bridge (zca-js) from Nhadat.cc
   - POST /trigger-followup/{user_key}: test/trigger immediate inactivity follow-up
-Run: uvicorn aioi.server:app --reload --port 8010
+Run: uvicorn aioi.server:app --reload --port 8795
 """
 from __future__ import annotations
 

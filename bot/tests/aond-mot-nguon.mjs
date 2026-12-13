@@ -21,8 +21,8 @@ for (const f of tep) {
   ok(`AMN-01 ${f} không trỏ repo cũ Nhadat.cc`, dong.length === 0, dong.map(([n, d]) => `${n}: ${d.trim().slice(0, 120)}`).join("\n    "));
 }
 const crm = doc("app/admin/tin-nhan/page.tsx");
-// 18/10/2026: chủ dự án chốt bộ não là lõi Python (aond-core, cổng 8010 trên máy 146) — bridge mặc định phải gọi nó.
-ok("AMN-09 bridge mặc định gọi lõi Python aond-core (127.0.0.1:8010)", /CHAT_REPLY_URL \|\| "http:\/\/127\.0\.0\.1:8010\/chat-reply"/.test(doc("bot/bridge-zca/index.mjs")));
+// 18/10/2026: chủ dự án chốt bộ não là lõi Python (aond-core, cổng 8795 trên máy 146) — bridge mặc định phải gọi nó.
+ok("AMN-09 bridge mặc định gọi lõi Python aond-core (127.0.0.1:8795)", /CHAT_REPLY_URL \|\| "http:\/\/127\.0\.0\.1:8795\/chat-reply"/.test(doc("bot/bridge-zca/index.mjs")));
 ok("AMN-04 CRM tin-nhan nghe Realtime INSERT messages", /postgres_changes[\s\S]{0,80}event: "INSERT"[\s\S]{0,60}table: "messages"/.test(crm));
 ok("AMN-05 migration bật Realtime cho messages + conversations", /add table public\.messages/.test(doc("bot/supabase/migrations/20261018a_crm_realtime.sql")) && /add table public\.conversations/.test(doc("bot/supabase/migrations/20261018a_crm_realtime.sql")));
 ok("AMN-tu-kiem bắt được URL repo cũ", REPO_CU.test("REPO=https://github.com/quang507/Nhadat.cc.git") && REPO_CU.test("https://raw.githubusercontent.com/quang507/Nhadat.cc/main/x.sh"));

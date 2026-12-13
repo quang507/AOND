@@ -1,7 +1,7 @@
 // Bridge zca-js — chạy trên máy 146 (Task Scheduler "AOND Zalo Bridge" :5005, số tư vấn "AOND Zalo Bridge Tu Van" :5006; SRS-5.1zzzzzzz401).
 // Quét QR bằng ACC ZALO CLONE (đừng dùng acc chính — zca-js là API không chính
 // thức, Zalo có thể khoá acc). Tin nhắn đến → gọi lõi Python `aond-core`
-// (http://127.0.0.1:8010/chat-reply, bộ não từ 18/10/2026) → gửi câu trả lời (kèm hình nếu có) lại. Cài & chạy tay:
+// (http://127.0.0.1:8795/chat-reply, bộ não từ 18/10/2026) → gửi câu trả lời (kèm hình nếu có) lại. Cài & chạy tay:
 //   cd bot/bridge-zca && npm init -y && npm i zca-js@2.2.0 && node index.mjs   (ghim phiên bản — SRS-5.1zzzzzzz177)
 // Lần đầu cần quét QR: zca-js KHÔNG in QR ra terminal (nó ghi qr.png — bắt
 // 08/09/2026 khi dựng VPS, tài liệu cũ nói sai), nên bridge nhận ảnh QR qua
@@ -66,10 +66,10 @@ const SO_NHAN = String(process.env.SO_NHAN || "").trim().toLowerCase() === "tu_v
 const LA_TU_VAN = SO_NHAN === "tu_van";
 const DUOI = LA_TU_VAN ? "-tu-van" : "";
 
-// Bộ não là lõi Python AOND (`src/aioi/server.py`, task "AOND Core" cổng 8010 trên cùng máy 146 — README; SRS-5.1zzzzzzz561: bỏ cổng 8000, app khác trên 146 cũng nghe). 18/10/2026: từng đổi
+// Bộ não là lõi Python AOND (`src/aioi/server.py`, task "AOND Core" cổng 8795 trên cùng máy 146 — README; SRS-5.1zzzzzzz561: bỏ cổng 8000, app khác trên 146 cũng nghe). 18/10/2026: từng đổi
 // nhầm sang chat-reply TypeScript trên Supabase; chủ dự án chốt lõi Python, bỏ lõi TypeScript.
 const CHAT_REPLY_URL =
-  process.env.CHAT_REPLY_URL || "http://127.0.0.1:8010/chat-reply";
+  process.env.CHAT_REPLY_URL || "http://127.0.0.1:8795/chat-reply";
 const ANON_KEY =
   "sb_publishable_f4wNO8jQcCDWn1QmNZQ7-g_BXDtYM3Y"; // key công khai, chỉ gọi được function
 

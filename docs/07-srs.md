@@ -25,7 +25,7 @@ mở rộng mà không lệch khỏi yêu cầu ở `02-requirements.md`.
 | Mã | Phân hệ | Đường thật |
 |---|---|---|
 | `WEB` | Website công khai | Next.js ở root repo: `/`, `/[tag]`, `/mua-ban`, `/cho-thue`, `/nha-dat/[code]`, `/du-an`, `/du-an/[slug]`, `/ban-do`, `/moi-gioi`, `/thong-ke`, `/ds/[token]`, `/bao-cao-gia/[code]` (SRS-5.1zzzzzzz455), `/raoban`, `/tai-khoan`, `/yeu-thich`, `/tinh-lai-vay`, `/thue-hay-mua`, `/cam-nang`, `/cam-nang/[slug]`, `/gan`, `/gan/[slug]` |
-| `BOT` | Bộ não hội thoại (B và S) | Lõi Python `src/aioi/` trên máy 146 "NguyetTu" (Windows, Task Scheduler `AOND Core`, `C:\aond\aond_core`, cổng 8000), endpoint `POST /chat-reply`; một lõi cho cả người mua lẫn người bán, vai theo ý định từng lượt (SRS-5.1zzzzzzz153) |
+| `BOT` | Bộ não hội thoại (B và S) | Lõi Python `src/aioi/` trên máy 146 "NguyetTu" (Windows, Task Scheduler `AOND Core`, `C:\aond\aond_core`, cổng 8795), endpoint `POST /chat-reply`; một lõi cho cả người mua lẫn người bán, vai theo ý định từng lượt (SRS-5.1zzzzzzz153) |
 | `KENH` | Kênh Zalo | Bridge `zca-js` 2.2.0 (`bot/bridge-zca/index.mjs`) trên tài khoản Zalo cá nhân (clone), HAI tiến trình trên máy 146 (`C:\aond\bridge-zca`, Task Scheduler): số ký gửi (`AOND Zalo Bridge`, `/send` :5005) và số tư vấn người mua (`AOND Zalo Bridge Tu Van`, :5006, `SO_NHAN=tu_van`) (SRS-5.1zzzzzzz210, SRS-5.1zzzzzzz401). Zalo OA không dùng |
 | `SEL` | Phía người bán | Cùng lõi, nhánh bán; `/quan-ly` + `/dang-nhap` cho NMG trên web |
 | `ADM` | Admin | `/admin`, `/admin/tin-nhan`, `/admin/cau-chuan`, `/admin/danh-gia`, `/admin/moi-gioi`, `/admin/khach-gioi-thieu`, `/admin/dang-tin`, `/admin/ro-hang`; việc nội bộ (câu khách hỏi, lịch xem, cần người thật) đi thẳng admin qua `reminders` → `escalation-feed` → bridge; cảnh báo ntfy |
@@ -53,7 +53,7 @@ flowchart TB
     subgraph M146["Máy 146 NguyetTu · Windows · Task Scheduler"]
         BR1["bridge zca-js · số ký gửi<br/>AOND Zalo Bridge · /send 5005"]
         BR2["bridge zca-js · số tư vấn<br/>AOND Zalo Bridge Tu Van · /send 5006"]
-        CORE["Lõi Python aond-core<br/>FastAPI 127.0.0.1:8000<br/>POST /chat-reply · GET /health<br/>vòng nền: gui_nhac 60 s · nhip_loi 60 s · bao_can_moi 10 phút<br/>giu_ket_noi · hoi_con_ban · qc_anh · xoa_logo · hoi_sau_dang"]
+        CORE["Lõi Python aond-core<br/>FastAPI 127.0.0.1:8795<br/>POST /chat-reply · GET /health<br/>vòng nền: gui_nhac 60 s · nhip_loi 60 s · bao_can_moi 10 phút<br/>giu_ket_noi · hoi_con_ban · qc_anh · xoa_logo · hoi_sau_dang"]
         SQL[("SQLite aioi.db<br/>kho phụ của lõi")]
     end
     subgraph SB["Supabase rqxmmqmctpklqcmbfxuj"]
@@ -113,7 +113,7 @@ Ba điều hay hiểu nhầm:
 
 | Lớp | Công nghệ |
 |---|---|
-| Lõi hội thoại | Python, FastAPI (`src/aioi/server.py`), chạy trên máy 146 "NguyetTu" (Windows) bằng Task Scheduler `AOND Core` (SYSTEM), mã ở `C:\aond\aond_core` (không phải git, chép file), venv `C:\aond\venv`, cổng 8000 (chỉ 127.0.0.1; vào máy qua Tailscale). Đưa mã lên và khởi động lại bằng `scripts/trien-khai-146.sh` (SRS-5.1zzzzzzz397); VPS và ô `cai-vps` gỡ 06–08/11/2026 (SRS-5.1zzzzzzz401) |
+| Lõi hội thoại | Python, FastAPI (`src/aioi/server.py`), chạy trên máy 146 "NguyetTu" (Windows) bằng Task Scheduler `AOND Core` (SYSTEM), mã ở `C:\aond\aond_core` (không phải git, chép file), venv `C:\aond\venv`, cổng 8795 (chỉ 127.0.0.1; vào máy qua Tailscale). Đưa mã lên và khởi động lại bằng `scripts/trien-khai-146.sh` (SRS-5.1zzzzzzz397); VPS và ô `cai-vps` gỡ 06–08/11/2026 (SRS-5.1zzzzzzz401) |
 | Module lõi chính | `engine.py` (phiên chat, định tuyến bán / mua) · `giong.py` (giọng một chỗ: `GIONG`, khối xưng hô, làm sạch lời gửi khách — SRS-5.1zzzzzzz546) · `prompts.py` (mọi prompt, ghép `GIONG` qua `khoi_nhan_vat`, `AD_FORMAT`, `muc_phi`, `VUNG_NHAN_TIN`) · `schema.py` (`CORE_FIELDS`, `CORE_THEO_LOAI`, `FACETS`, `O_NOI_BO`) · `mua.py` (phía người mua) · `supabase_store.py` (kho Supabase) · `dia_danh.py` · `phap_ly.py` · `cau_mau.py` · `xung_ho.py` · `bao_can_moi.py` · `gui_nhac.py` · `lenh_zalo.py` · `anh_can.py` · `kho_anh.py` · `web.py` · `llm/` |
 | Kho trạng thái | Supabase là nguồn chính (`SupabaseConversationStore`); SQLite `aioi.db` trên máy 146 là kho dự phòng khi thiếu khoá Supabase (`SqliteConversationStore`) |
 | Kênh chat | Zalo cá nhân qua bridge `zca-js` 2.2.0 (ghim, SRS-5.1zzzzzzz177), tài khoản clone (quyết định chủ dự án 20/10/2026). Hai số: ký gửi và tư vấn (SRS-5.1zzzzzzz210). Bridge thả tim (`addReaction`), gửi ảnh qua `guiAnhQuaUrl` |

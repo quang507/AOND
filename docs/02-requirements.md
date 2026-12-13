@@ -361,7 +361,7 @@ Từ 30/09/2026 sửa lỗi / tính năng mới không bắt buộc cấp FR (CL
 | NFR-09 | SEO | 🟡 100 URL tag render server-side, có canonical, sitemap, structured data. Hiện thực: 100 tag theo quận / huyện Sài Gòn + Long An, ISR 1 giờ dựng khi có người xem (`generateStaticParams` trả `[]`, `app/[tag]/page.tsx`) + JSON-LD (FR-12/17, SRS-5.1zzzzzzz433). Chưa: bộ TOP-100 keyword gốc (OPEN-06) — có file thì thay mảng `DS` của `lib/tags.ts`. | BR-08 |
 | NFR-10 | i18n | ✅ Toàn bộ giao diện và nội dung chat: tiếng Việt, xưng hô anh/chị/em. | chats w B.docx |
 | NFR-11 | Vận hành | 🟡 Mọi dữ liệu thống kê phải **kết nối được từ Excel** — không cần dashboard đẹp. Hiện thực: view + CSV ở `/admin`, đọc thẳng qua Table Editor. Chưa: xuất Excel phía server. | chats w B.docx §Thống kê |
-| NFR-12 | Khả chuyển | 🟡 Tầng messaging trừu tượng hoá để thêm Messenger/Telegram mà không sửa lõi. Hiện thực: bộ não là lõi Python `src/aioi/` tách khỏi kênh, bridge gọi một cửa `/chat-reply` (cổng 8000). Chưa: chưa có adapter kênh thứ ba. | RSK-02 |
+| NFR-12 | Khả chuyển | 🟡 Tầng messaging trừu tượng hoá để thêm Messenger/Telegram mà không sửa lõi. Hiện thực: bộ não là lõi Python `src/aioi/` tách khỏi kênh, bridge gọi một cửa `/chat-reply` (cổng 8795). Chưa: chưa có adapter kênh thứ ba. | RSK-02 |
 | NFR-13 | Khả kiểm | ✅ Mọi sự kiện listing và hội thoại có timestamp, truy vết được. Hiện thực: `property_events`, `messages.seq`, sổ lỗi. | FR-70, FR-71 |
 | NFR-14 | Chi phí | 🟡 Tổng chi phí build MVP ≤ 418tr VND. Hiện thực: hạ tầng còn ở bậc miễn phí (NFR-16). Chưa: chưa có số đo chi phí thực tế. | §1.4 |
 | NFR-15 | Tuân thủ | ✅ Asset theme thương mại chỉ dùng trong phạm vi license đã mua (regular = 1 end product); không commit theme vào repo public. | OPEN-07 chốt 24/08/2026 |

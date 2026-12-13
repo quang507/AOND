@@ -10,7 +10,7 @@ Dự án này là kho lưu trữ **DUY NHẤT VÀ CHÍNH THỨC** của toàn b�
 
 | Thư mục / File | Thành phần | Công nghệ | Nhiệm vụ |
 |---|---|---|---|
-| `src/aioi/` | **AOND Core Engine** | Python 3.12+, FastAPI, Uvicorn | Bộ não AI xử lý hội thoại, bóc tách thực thể BĐS, soạn tin catchy, follow-up, xưng hô linh hoạt. Chạy trên máy 146, cổng 8010 (Task Scheduler `\AOND Core`). |
+| `src/aioi/` | **AOND Core Engine** | Python 3.12+, FastAPI, Uvicorn | Bộ não AI xử lý hội thoại, bóc tách thực thể BĐS, soạn tin catchy, follow-up, xưng hô linh hoạt. Chạy trên máy 146, cổng 8795 (Task Scheduler `\AOND Core`). |
 | `bot/bridge-zca/` | **Zalo Personal Bridge** | Node.js, `zca-js` | Cầu nối tài khoản Zalo cá nhân với Core Engine. Nhận tin nhắn, ảnh, giọng nói, sticker và phản hồi theo nhịp gõ tự nhiên. Chạy trên máy 146: số ký gửi cổng 5005 (`\AOND Zalo Bridge`), số tư vấn cổng 5006 (`\AOND Zalo Bridge Tu Van`). |
 | `bot/supabase/` | **Database & Migrations** | PostgreSQL, Supabase, Deno | 3 edge function còn lại (`escalation-feed`, `geocode-listings`, `media-cleanup`), bộ di trú schema (`migrations/`), và schema chuẩn (`schema.sql`). |
 | `app/`, `components/`, `lib/` | **Web CRM Admin** | Next.js 15, Tailwind 4, React | Web công khai + bảng điều khiển CRM (`aond.vercel.app/admin` — project Vercel mới từ 05/11/2026, SRS-5.1zzzzzzz383) quản lý tin nhắn khách, rổ hàng BĐS theo thời gian thực. Deploy tự động qua Vercel. |
@@ -27,7 +27,7 @@ Dự án này là kho lưu trữ **DUY NHẤT VÀ CHÍNH THỨC** của toàn b�
    * **Single Source of Truth:** Nguồn dữ liệu chân lý duy nhất. Toàn bộ `sellers`, `conversations`, `messages`, `listings` (thông số kỹ thuật và `boc_tach` JSONB) được lưu trữ tại đây.
    * **Cơ chế tự động reset:** Khi quản trị viên bấm **XÓA** trên Web CRM, Bot Zalo lập tức nhận biết và reset phiên làm việc về trạng thái mới tinh.
 3. **Máy 146 (Windows, Task Scheduler — thay VPS từ 06–08/11/2026, SRS-5.1zzzzzzz401):**
-   * `\AOND Core` (cổng 8010): Thực thi AI Engine. Đưa lõi lên: `bash scripts/trien-khai-146.sh`.
+   * `\AOND Core` (cổng 8795): Thực thi AI Engine. Đưa lõi lên: `bash scripts/trien-khai-146.sh`.
    * `\AOND Zalo Bridge` (cổng 5005, số ký gửi) và `\AOND Zalo Bridge Tu Van` (cổng 5006, số tư vấn): Zalo Bridge nối acc clone.
 
 ---
@@ -39,7 +39,7 @@ Dự án này là kho lưu trữ **DUY NHẤT VÀ CHÍNH THỨC** của toàn b�
 python -m venv .venv
 source .venv/bin/activate  # Hoặc .venv\Scripts\activate trên Windows
 pip install -e .
-uvicorn aioi.server:app --host 127.0.0.1 --port 8010 --reload
+uvicorn aioi.server:app --host 127.0.0.1 --port 8795 --reload
 ```
 
 ### 2. Chạy Web CRM (Next.js):
