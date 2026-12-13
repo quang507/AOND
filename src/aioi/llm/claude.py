@@ -14,7 +14,7 @@ from typing import Any
 from ..config import Settings
 from ..imaging import downscale_image
 from ..so_token import SoToken
-from .base import KHONG_NGHI_LUOT, MODEL_CHAT_LUOT, TRONG_LUOT_CHAT, LLMProvider, LuotBiTuChoi, Message, ToolCall, ToolTurn, tach_on_dinh
+from .base import KHONG_NGHI_LUOT, MODEL_CHAT_LUOT, TRONG_LUOT_CHAT, LLMProvider, LuotBiTuChoi, Message, ToolCall, ToolTurn, bo_suy_nghi, tach_on_dinh
 
 log = logging.getLogger(__name__)
 
@@ -128,6 +128,10 @@ class ClaudeProvider(LLMProvider):
             viec = "extract_luot" if nhan == "extract" and TRONG_LUOT_CHAT.get() else nhan
             resp = self._client_theo_viec.get(viec, self._client).messages.create(**kw)
         except Exception as e:
+            if "signature" in str(e) and "thinking" in str(e) and (gon := bo_suy_nghi(kw["messages"])) != kw["messages"]:
+                # SRS-5.1zzzzzzz564: khối suy nghĩ không khớp lời nhắc đang gửi → bỏ khối rồi gửi lại một lần (400 không nằm trong `nen_doi_sang`, lượt sẽ mất lời)
+                log.warning("Khối suy nghĩ không khớp lời nhắc — gửi lại không kèm")
+                return self._tao(nhan, **{**kw, "messages": gon})
             if tat_nghi and "thinking" in str(e):
                 self._khong_tat_nghi.add(str(kw.get("model")))
                 log.warning("Model %s không nhận thinking between_tools — gửi lại không kèm", kw.get("model"))

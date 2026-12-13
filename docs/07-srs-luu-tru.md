@@ -76,6 +76,13 @@ Chưa có: nhánh từ đánh giá ≤ 3 sao, `unfollow`.
 
 ## Nhật ký sửa (tiếp)
 
+### SRS-5.1zzzzzzz554 · Tầng LLM: sửa P1-17..19 audit 25/11 — bước ghi bị cắt khi mới tra luật, Claude chậm không được nghỉ, phía mua tắt vẫn đọc lại form (27/11/2026)
+Chủ dự án 27/11: "Tiếp làm gọn vào" (sửa trước 29/11, khi Claude quay lại). Không migration.
+- **P1-17:** `agent_gop._vong_ghi` chỉ cắt theo giờ khi đã có lần gọi công cụ ghi — vòng đầu chỉ `tra_luat_o` / đọc rổ hàng mà chậm (dự phòng) thì bản trước dừng ở đó, kế hoạch rỗng, điều khách vừa nói không được ghi.
+- **P1-18:** Claude quá hạn / 529 nghỉ 90 s (`NGHI_CLAUDE_CHAM_GIAY`; hết số dư vẫn 300 s, 429 không nghỉ) — bản trước mỗi lần gọi trong lượt lại chờ Claude từ đầu (lượt 65–160 s). Mỗi lần thử dự phòng hạn ≤ ngân sách còn lại (`_HET_DU_PHONG`; còn dưới 5 s thì thôi; quá hạn vì hết ngân sách không cho model nghỉ). Bóc tách Claude trong lượt chat (`TRONG_LUOT_CHAT`, đặt ở `Engine.handle`) hạn 30 s, ngoài lượt giữ 60 s.
+- **P1-19:** phía mua tắt thì form bán gọn đọc ra ý mua không đọc lại bằng form đầy đủ (kết quả vốn bị bỏ vì vai không thành buyer); bước viết đi vòng gộp như lượt lọc khách. `do-prompt`: lượt người mua 118.866 → 52.171 ký tự, 4 → 2 lần gọi.
+- **Kiểm:** bộ thử 28/28 (trên mã cũ trượt đúng 9 phép P1-17 / P1-18); bộ P1-P2 mua, P0 mua, SRS-544, giọng đều đạt; `do-prompt` 3/3. Chưa chạy với model thật.
+
 ### SRS-5.1zzzzzzz553 · Phía mua: sửa 3 lỗi P1 + 6 lỗi P2 của audit 25/11 — câu trả lời bị đè, "Quận 1" ra Quận 10/12, bịa giá khi chưa có ngân sách… (27/11/2026)
 Chủ dự án 27/11: "Sửa P1/P2". Phía mua vẫn tắt; lúc sửa DB không có nhắc `followup`, câu khách chờ hay lịch xem nào mở. Migration `20261127a`.
 - **P1 câu trả lời trước bị huỷ:** trigger `info_request_bao_lai_khach` không huỷ nhắc chưa gửi nữa; mỗi câu trả lời một nhắc gắn cột mới `reminders.info_request_id`, `gui_nhac._cau_da_tra` đọc đúng câu đó (nhắc cũ không có cột thì đọc câu gần nhất như trước). **P1 "Quận 1" khớp Quận 10/11/12:** `tim_nha` so khu trọn tên trên chữ bỏ dấu (số không dính số khác; "Q1" / "Q.1" = "quan 1"); hai lọc PostgREST bên lõi (`_can_phu_hop_loc_cung`, `can_moi_khop`) dùng `imatch` với `mau_khu_tron`. Đo trên DB trước khi áp: "Quận 1" ra 10 căn toàn Quận 10 / 12 gắn "đúng khu vực", 0 căn Quận 1 (kho có 36). **P1 `tim_can` bịa giá:** bỏ "khẳng định có rổ hàng tốt" + giá m² từ bảng ước lượng cứng, bỏ "tầm tiền này nhiều lựa chọn" / "gợi ý khu sôi động"; chỉ đưa dự án có trong kho và hỏi tiêu chí còn thiếu.

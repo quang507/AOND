@@ -843,6 +843,15 @@ lịch sử git hay `07-srs-luu-tru.md`. Muốn thêm một quyết định cứ
 
 Nhật ký sửa: chỉ giữ 10 mục mới nhất ở đây (mới nhất ở đầu, mỗi mục ≤ ~5 dòng); mục cũ hơn ở `docs/07-srs-luu-tru.md` — mã giữ nguyên, tìm bằng `grep -n "<mã> " docs/07*.md`. Bản đầy đủ của SRS-299…308 trước khi rút gọn (30/10): `git show 5c7d5ea:docs/07-srs.md`.
 
+### SRS-5.1zzzzzzz564 · Bỏ khối suy nghĩ giữa bước ghi và bước viết; trả lời thẳng "bán được không, bao lâu" (13/12/2026)
+
+- **Hai bước không gộp hẳn về một prompt** (chủ dự án 13/12: "Làm tiếp việc 5 với 6"; mục đích việc 5 là tránh lỗi 400). Đo log 146: bước viết đọc ~6.800 token cố định + ~2.400
+  mới; gộp thì ~28.000 + ~3.000, mỗi lượt đắt hơn ~0,002 USD và không nhanh hơn. Thay vào đó `bo_suy_nghi` bỏ khối suy nghĩ của bước ghi trước khi sang bước viết.
+- API vẫn báo khối suy nghĩ không khớp (mọi vòng công cụ) → `ClaudeProvider._tao` bỏ khối, gửi lại một lần. Bản trước lượt đó mất lời (400 không nằm trong `nen_doi_sang`).
+- **`hoi_ve = kha_nang_ban`**, khối `khoi_kha_nang_ban`: hệ thống tra giá sẵn, bot nói khoảng giá rao, giá chủ ở đâu so với khoảng đó, một hai điểm giúp / cản của căn, số liệu
+  thật nếu tin đã lên web. Không hứa số ngày. Thay phần "để trống" của SRS-558 và câu cấm "đoán dễ bán / khó bán" của SRS-429 (nay: không hứa bán được hay bán nhanh).
+- Công cụ định giá đọc được "khoảng 64m2" và ngang × dài (trước ra 0 nên không quy ra tổng tiền).
+
 ### SRS-5.1zzzzzzz563 · Giữ kết nối Supabase, mức suy nghĩ `low`, model từ chối thì đổi đường (13/12/2026)
 
 - **`ket_noi.py`:** `mo()` thay `urlopen` ở mọi lượt gọi Supabase của lõi và lượt nhúng Gemini — bản trước bắt tay TLS lại mỗi lượt (đo trên 146: trung vị
@@ -918,10 +927,3 @@ Chủ dự án 27/11: "Sửa đi". Không migration; lõi + bridge.
 - **Logic bán:** P1-9 bản nháp đã duyệt thì "không đồng ý" / sửa tin không hạ tin; P1-10 vai hạ về chưa rõ cũng ghi DB; P1-11 `is_rental=false` ghi được khi kèm cụm khách nói rõ để bán (`bang_chung.is_rental`, kiểm như mọi ô) — false trơn (model điền mặc định) bỏ qua; P1-12 gọi lại sau "Sẽ BỎ" gộp theo ô (đo: bản cũ mất giá 12 tỷ); P0-4 vòng nền hỏi căn nào thì căn đang nói chuyển sang căn đó.
 - **P1-6 tài liệu dự án:** người không phải admin gửi trùng tiêu đề thì lưu bản "(người bán gửi)", không thay bản admin; bộ nhớ dự án gắn nhãn chưa chắc cho bản khách gửi. Chưa làm: duyệt `ut.media` từ khách.
 - **Kiểm:** bộ thử 26/26 + server 9/9 (provider giả, SQLite tạm); trên mã cũ trượt đúng các phép tương ứng; các bộ cũ (LLM 554, mua 552 / 553, đợt A 544, giọng) đạt; `do-prompt` 3/3 (+96 chữ / lượt do mô tả ô cho thuê). Agent rà độc lập: không lỗi nặng (lần mọi đường gửi tin — không đường nào làm bot tự nhường sân); 4 điểm đã vá: false trơn lật tin cho thuê, giữ kết nối đói lượt (rpc đọc 50 dòng, gửi tối đa 10, đọc vai hụt bỏ một khách), lượt lỗi lúc người thật vào vẫn gửi câu giữ chỗ, `_sau_da_hoi` (cũng ghi điều khách nói) giữ khi bỏ lời vì người thật. Chưa thử trên Zalo thật: nhận tin vọng lại của bot khi bật selfListen.
-
-### SRS-5.1zzzzzzz554 · Tầng LLM: sửa P1-17..19 audit 25/11 — bước ghi bị cắt khi mới tra luật, Claude chậm không được nghỉ, phía mua tắt vẫn đọc lại form (27/11/2026)
-Chủ dự án 27/11: "Tiếp làm gọn vào" (sửa trước 29/11, khi Claude quay lại). Không migration.
-- **P1-17:** `agent_gop._vong_ghi` chỉ cắt theo giờ khi đã có lần gọi công cụ ghi — vòng đầu chỉ `tra_luat_o` / đọc rổ hàng mà chậm (dự phòng) thì bản trước dừng ở đó, kế hoạch rỗng, điều khách vừa nói không được ghi.
-- **P1-18:** Claude quá hạn / 529 nghỉ 90 s (`NGHI_CLAUDE_CHAM_GIAY`; hết số dư vẫn 300 s, 429 không nghỉ) — bản trước mỗi lần gọi trong lượt lại chờ Claude từ đầu (lượt 65–160 s). Mỗi lần thử dự phòng hạn ≤ ngân sách còn lại (`_HET_DU_PHONG`; còn dưới 5 s thì thôi; quá hạn vì hết ngân sách không cho model nghỉ). Bóc tách Claude trong lượt chat (`TRONG_LUOT_CHAT`, đặt ở `Engine.handle`) hạn 30 s, ngoài lượt giữ 60 s.
-- **P1-19:** phía mua tắt thì form bán gọn đọc ra ý mua không đọc lại bằng form đầy đủ (kết quả vốn bị bỏ vì vai không thành buyer); bước viết đi vòng gộp như lượt lọc khách. `do-prompt`: lượt người mua 118.866 → 52.171 ký tự, 4 → 2 lần gọi.
-- **Kiểm:** bộ thử 28/28 (trên mã cũ trượt đúng 9 phép P1-17 / P1-18); bộ P1-P2 mua, P0 mua, SRS-544, giọng đều đạt; `do-prompt` 3/3. Chưa chạy với model thật.

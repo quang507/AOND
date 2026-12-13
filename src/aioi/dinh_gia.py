@@ -218,7 +218,7 @@ def dong_don_gia_du_an(kho: Any, du_an: str, gia_chu: int = 0, dien_tich: float 
 
 def _mot_so(v: Any) -> float:
     """Ô diện tích là MỘT con số ("60", "60m2", "1.200 m²") → số; khác khuôn ("4x15") → 0 để model tự đọc rồi truyền."""
-    m = re.fullmatch(r"\s*(\d+(?:[.,]\d+)*)\s*(?:m2|m²|m\s*vuông)?\s*", str(v or ""), re.I)
+    m = re.fullmatch(r"\s*(?:khoảng\s+)?(\d+(?:[.,]\d+)*)\s*(?:m2|m²|m\s*vuông)?\s*", str(v or ""), re.I)
     return (doc_so(m[1]) or 0.0) if m else 0.0
 
 
@@ -245,6 +245,9 @@ def dinh_gia_tham_khao_tool(engine: Any, conv: Any, project: Any, vao: dict[str,
         loai_hinh = loai_hinh or str(getattr(prop, "loai_hinh", "") or "")
         if dien_tich <= 0:
             dien_tich = next((v for k in ("dien_tich_dat", "dien_tich", "dien_tich_nha") if (v := _mot_so(f.get(k)))), 0.0)
+            if dien_tich <= 0:   # SRS-5.1zzzzzzz564: chủ chỉ cho "4x16"
+                from .schema import dien_tich_tu_kich_thuoc
+                dien_tich = _mot_so(dien_tich_tu_kich_thuoc(f))
 
     kq = tinh_dinh_gia_tham_khao(
         khu_vuc=khu_vuc,
@@ -323,7 +326,7 @@ def dinh_gia_tham_khao_tool(engine: Any, conv: Any, project: Any, vao: dict[str,
         f"{dong_da}"
         f"{dong_so_sanh}"
         "- LƯU Ý KHI TRẢ LỜI: Nêu số liệu khách quan để khách tham khảo; dòng đối chiếu / nhận xét (nếu có) chỉ nói NHẸ một câu (chủ dự án "
-        "12/11, SRS-5.1zzzzzzz429), không đưa con số giá mới, không đoán dễ bán."
+        "12/11, SRS-5.1zzzzzzz429), không đưa con số giá mới, không hứa bán được hay bán nhanh."
     )
 
 

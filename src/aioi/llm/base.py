@@ -153,3 +153,18 @@ class LLMProvider(ABC):
         so the agent loop still terminates — real tool use is overridden in ClaudeProvider."""
         msgs = [Message(m["role"], m["content"]) for m in messages if isinstance(m.get("content"), str)]
         return ToolTurn(text=self.chat(system, msgs, max_tokens), tool_calls=[])
+
+
+def bo_suy_nghi(tin: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Bản sao hội thoại không còn khối suy nghĩ (SRS-5.1zzzzzzz564). Claude 5.5 buộc khối suy nghĩ vào đúng system + công cụ đã sinh ra nó; gửi lại
+    sang lời nhắc khác thì API có thể trả 400. Bỏ TRỌN mọi khối (bỏ lẻ ở giữa cũng hỏng); chữ và lần gọi công cụ giữ nguyên."""
+    ra: list[dict[str, Any]] = []
+    for m in tin:
+        nd = m.get("content")
+        if m.get("role") == "assistant" and isinstance(nd, list):
+            nd = [b for b in nd if (b.get("type") if isinstance(b, dict) else getattr(b, "type", "")) not in ("thinking", "redacted_thinking")]
+            if not nd:
+                continue
+            m = {**m, "content": nd}
+        ra.append(m)
+    return ra

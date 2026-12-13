@@ -474,8 +474,10 @@ def _vong_ghi(engine: Any, he: str, tin: list[dict], tools: list[dict], chay: An
 
 
 def _tin_buoc_2(st: dict[str, Any], bao: str) -> list[dict]:
-    """Cuộc hội thoại bước 1 + báo cáo sau khi áp làm kết quả công cụ ghi (lượt gọi công cụ cuối của bước 1 nhận kết quả thật)."""
-    tin = list(st["tin"])
+    """Cuộc hội thoại bước 1 + báo cáo sau khi áp làm kết quả công cụ ghi (lượt gọi công cụ cuối của bước 1 nhận kết quả thật).
+    Bỏ khối suy nghĩ của bước 1: bước 2 khác system và công cụ (SRS-5.1zzzzzzz564)."""
+    from .llm.base import bo_suy_nghi
+    tin = bo_suy_nghi(st["tin"])
     kq = [dict(b) for b in st["kq"]]
     if kq:
         kq[0]["content"] = bao + "\n\n(Kết quả riêng của lần gọi này: " + str(kq[0]["content"]) + ")"

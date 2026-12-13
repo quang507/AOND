@@ -1064,6 +1064,22 @@ def khoi_hoi_coc(o: str, prop: Property | None = None, trang_thai: str = "đã c
             "chỉ để bên em nắm, không đưa lên tin.\n")
 
 
+def khoi_kha_nang_ban(gia: str, so: dict | None, cho_thue: bool = False) -> str:
+    """Chủ nhà hỏi có bán được không / bao lâu (SRS-5.1zzzzzzz564, chủ dự án 13/12 "Làm tiếp việc 5 với 6"): trước đây không có khối nên bot chỉ nói
+    "tùy thị trường". `gia` = kết quả định giá hệ thống vừa tra; `so` = số liệu thật của tin đã lên web (None = chưa lên / chưa đọc được)."""
+    ban = "cho thuê" if cho_thue else "bán"
+    return (f"\n\n=== ƯU TIÊN LƯỢT NÀY — CHỦ NHÀ HỎI CÓ {ban.upper()} ĐƯỢC KHÔNG / BAO LÂU: ===\n"
+            + (f"Số liệu THẬT của tin đang trên web: {so.get('quan_tam', 0)} khách bấm quan tâm, {so.get('hoi', 0)} câu hỏi, "
+               f"{so.get('hen_xem', 0)} lịch hẹn xem.\n" if so else "")
+            + gia.strip() + "\n"
+            f"Việc lượt này: trả lời thẳng trong 3–4 câu ngắn, như môi giới nói thật với chủ nhà. Ý chính: nhanh hay chậm nằm ở giá so với mặt "
+            "bằng và vài điểm của chính căn này. Nói khoảng giá rao tham khảo ở trên và giá của chủ đang ở đâu so với khoảng đó (không có số thì "
+            "bỏ ý này). Rồi nói một hai điểm CÓ trong dữ liệu căn đang giúp hoặc cản: dễ hơn khi mặt tiền / hẻm xe hơi, sổ riêng, đã hoàn công, "
+            "trống giao ngay, giá mềm; khó hơn khi hẻm nhỏ, sổ chung / giấy tay, vướng quy hoạch, đang thế chấp, giá cao hơn mặt bằng. Số ngày "
+            "thì nói một vế ngắn là em không hứa được. KHÔNG nói khu này nhiều người tìm. Chưa biết một điểm quyết định (hẻm rộng mấy mét, sổ "
+            "gì) thì cuối tin hỏi đúng MỘT điểm đó để nói chắc hơn.\n")
+
+
 def khoi_tinh_hinh_ban(so: dict | None, len_web: bool) -> str:
     """Chủ nhà hỏi đã có khách chưa (SRS-5.1zzzzzzz116): đọc SỐ THẬT hệ thống đếm, không để model đoán ("có nhiều khách hỏi lắm")."""
     dau = "\n\n=== ƯU TIÊN LƯỢT NÀY — CHỦ NHÀ HỎI TÌNH HÌNH BÁN: ===\n"
@@ -2588,8 +2604,8 @@ QUY TẮC:
   hồng / có mất tiền không của BÊN MÌNH (KHÔNG phải phí quản lý, thuế, phí sang tên của căn nhà), hoặc hỏi CHÍNH SÁCH gửi bán với bên
   mình — xin bớt phí, có ký hợp đồng môi giới không, có độc quyền không / gửi bán nhiều nơi được không, môi giới có chia hoa hồng không; "uy_tin" khi khách hỏi công
   ty là ai, có uy tín / lừa đảo không, trụ sở ở đâu; "link_web" khi khách hỏi link tin, xem tin ở đâu, tin trên web thế nào;
-  "tinh_hinh_ban" khi CHỦ NHÀ hỏi căn của mình đã có ai hỏi / quan tâm / hẹn xem chưa, bán tới đâu rồi
-  (hỏi đoán trước "có bán được không", "bao lâu thì bán được" → bỏ trống); "dinh_gia" khi
+  "tinh_hinh_ban" khi CHỦ NHÀ hỏi căn của mình đã có ai hỏi / quan tâm / hẹn xem chưa, bán tới đâu rồi;
+  "kha_nang_ban" khi hỏi ĐOÁN TRƯỚC: có bán được không, bao lâu thì bán được, dễ hay khó bán; "dinh_gia" khi
   chủ nhà hỏi giá mình đưa cao hay thấp, giá thị trường khu đó bao nhiêu, nên bán giá nào.
   Không hỏi những điều đó → bỏ trống.
 - HỎI PHÁP LÝ / THỦ TỤC / THUẾ PHÍ (đọc theo NGHĨA): khách (mua hay bán) hỏi một điều về thủ tục, giấy tờ,
@@ -2911,10 +2927,10 @@ def operations_schema() -> dict[str, Any]:
             },
             "hoi_ve": {
                 "type": "string",
-                "enum": ["phi", "uy_tin", "link_web", "tinh_hinh_ban", "dinh_gia", "diem_tin"],
+                "enum": ["phi", "uy_tin", "link_web", "tinh_hinh_ban", "kha_nang_ban", "dinh_gia", "diem_tin"],
                 "description": "Khách vừa hỏi về: phi = phí / chính sách gửi bán của bên mình; uy_tin = công ty, lừa đảo không; link_web = link tin trên web; "
-                "tinh_hinh_ban = căn mình ĐÃ có ai hỏi / xem chưa; diem_tin = điểm tin, hạng, lên Top; dinh_gia = giá mình cao hay thấp, giá khu đó. "
-                "Hỏi có bán được không, bao lâu bán được, hay chuyện khác → bỏ trống.",
+                "tinh_hinh_ban = căn mình ĐÃ có ai hỏi / xem chưa; kha_nang_ban = có bán được không, bao lâu bán được, dễ hay khó bán; diem_tin = điểm tin, hạng, lên Top; dinh_gia = giá mình cao hay thấp, giá khu đó. "
+                "Hỏi chuyện khác → bỏ trống.",
             },
             "hoi_phap_ly": {"type": "string", "enum": list(phap_ly.KHOA) + [phap_ly.KHAC],
                             "description": "Khách hỏi pháp lý / thủ tục / thuế phí nhà đất nói chung (hỏi vay, lãi suất, trả góp thì bỏ trống): khoá trong DANH MỤC PHÁP LÝ, "

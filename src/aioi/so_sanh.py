@@ -112,7 +112,7 @@ def dong_nhan_xet(m: dict | None) -> str:
     return (f"NHẬN XÉT GIÁ (hệ thống tính — được nói NHẸ, đúng MỘT câu): đơn giá rao của chủ khoảng {m['chu']}/m², trung vị {m['n']} "
             f"căn cùng loại{(' ' + m['loi_vao']) if m['loi_vao'] else ''} đang rao quanh đây khoảng {m['tv']}/m² → ý: \"{cau}\". "
             "Nói đây là so với giá RAO (chưa phải giá bán thật), chỉ để anh/chị tham khảo; KHÔNG đưa con số giá "
-            "mới, KHÔNG khuyên tăng / giảm, KHÔNG đoán dễ bán / khó bán.\n")
+            "mới, KHÔNG khuyên tăng / giảm, KHÔNG hứa bán được hay bán nhanh.\n")
 
 
 def du_de_gui(kq: dict) -> bool:

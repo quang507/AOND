@@ -95,6 +95,7 @@ from .prompts import (
     khoi_hoi_phap_ly,
     khoi_hoi_sau_dang,
     khoi_xin_them_anh,
+    khoi_kha_nang_ban,
     khoi_tinh_hinh_ban,
     khoi_dinh_gia,
     khoi_hoi_ve_mua,
@@ -3554,6 +3555,12 @@ class Engine:
         elif conv.hoi_ve_luot == "tinh_hinh_ban":
             web = self._trang_thai_web(conv) if is_listing_post else {"len_web": False}
             hoi_ve_khoi = khoi_tinh_hinh_ban(self._tinh_hinh_tin(conv), bool(web and web.get("len_web")))
+        elif conv.hoi_ve_luot == "kha_nang_ban":   # SRS-5.1zzzzzzz564: hệ thống tra giá sẵn, khỏi thêm một vòng gọi model
+            from .dinh_gia import dinh_gia_tham_khao_tool, gia_can_dang_noi
+            web = self._trang_thai_web(conv) if is_listing_post else {"len_web": False}
+            hoi_ve_khoi = khoi_kha_nang_ban(
+                dinh_gia_tham_khao_tool(self, conv, project, {"gia_chu_dinh_ban": gia_can_dang_noi(conv, self)}),
+                self._tinh_hinh_tin(conv) if web and web.get("len_web") else None, bool(conv.prop.is_rental))
         elif conv.hoi_ve_luot == "diem_tin":   # SRS-5.1zzzzzzz336: khách tự hỏi điểm / hạng / lên Top — lượt ngoài lúc ra tin có số để trả lời
             hoi_ve_khoi = ("\n\n=== ƯU TIÊN LƯỢT NÀY — KHÁCH HỎI ĐIỂM TIN / HẠNG / LÊN TOP: ===\n"
                            "Trả lời đúng điều khách hỏi bằng số ở khối ĐIỂM TIN ngay dưới, không hứa lên Top.\n" + self._khoi_diem_tin(conv, now))
@@ -5689,7 +5696,7 @@ class Engine:
         # trong sáu lượt khách gần nhất (xưng hô giữ qua các lượt).
         conv.hoi_ve_luot = None
         h = plan.get("hoi_ve")
-        if h in ("phi", "uy_tin", "link_web", "tinh_hinh_ban", "dinh_gia", "diem_tin"):   # SRS-5.1zzzzzzz281: tra khối dữ kiện theo ý AI đọc, không so nguyên văn
+        if h in ("phi", "uy_tin", "link_web", "tinh_hinh_ban", "kha_nang_ban", "dinh_gia", "diem_tin"):   # SRS-5.1zzzzzzz281: tra khối dữ kiện theo ý AI đọc, không so nguyên văn
             conv.hoi_ve_luot = h
         # SRS-5.1zzzzzzz245 (chat thử 28/10 "chú bán nhà ở 125 Bình Long…": log không có dòng "Xưng hô" nào, bot gọi "Anh" theo giới tính Zalo):
         # công cụ không ép enum nên AI có thể trả chữ ("chú", "cháu") thay mã — trước đây rơi im lặng. Chuẩn hoá ĐẦU RA AI (không đọc lời khách).
