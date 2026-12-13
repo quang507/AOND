@@ -12,11 +12,13 @@
 // chứng minh, bằng một PostgREST GIẢ dựng tại chỗ. Không cần mạng, nên chạy
 // được ở mọi nơi kể cả sandbox không có đường ra Internet.
 //
-// Bốn cảnh, mỗi cảnh một mã thoát bắt buộc:
+// Sáu cảnh, mỗi cảnh một mã thoát bắt buộc:
 //   1. DB khoẻ, RLS đúng          → 0
 //   2. RLS thủng (bảng nội bộ ra dòng) → 1
 //   3. Proxy chặn (403 chữ trần)  → 2  ← cảnh đã lừa được bản đầu
 //   4. Siết quá tay (agents_public rỗng) → 1  ← lỗi /moi-gioi trắng 8 ngày
+//   5. Agents rỗng nhưng DB có 0 NMG → 0
+//   6. Anon đọc thẳng bảng `listings` → 1  (SRS-5.1zzzzzzz562)
 //
 //     node bot/tests/ts-sec-anon.tu-kiem.mjs
 
@@ -66,7 +68,8 @@ function dungServer(canh) {
       if (req.method === "POST" || req.method === "PATCH" || req.method === "DELETE") {
         return json(403, TU_CHOI);
       }
-      if (bang === "listings") {
+      if (bang === "listings") return canh === "ho-bang-goc" ? json(200, [{ code: "BDS-Q5-0001" }]) : json(403, TU_CHOI);
+      if (bang === "tin_cong_khai") {
         if (u.searchParams.get("status") === "eq.cho_thong_tin") return json(200, []);
         return json(200, [{ code: "BDS-Q5-0001" }]);
       }
@@ -105,6 +108,7 @@ const CANH = [
   ["rls-thung",    1, "bảng nội bộ ra dòng → phải HỎNG"],
   ["proxy",        2, "403 chữ trần từ proxy → phải báo KHÔNG TỚI ĐƯỢC, không phải đạt"],
   ["siet-qua-tay", 1, "agents_public rỗng mà DB có 3 NMG → phải HỎNG (lỗi /moi-gioi)"],
+  ["ho-bang-goc",  1, "anon đọc được bảng gốc listings → phải HỎNG"],
   ["khong-nmg",    0, "agents_public rỗng và DB có 0 NMG (sau xoá hàng loạt) → phải ĐẠT"],
 ];
 
