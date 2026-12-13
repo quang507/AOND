@@ -151,7 +151,7 @@ def main() -> int:
                 g["on_dinh"] + "\n\n######## SAU RANH GIỚI CACHE ########\n" + g["dong"] + "\n\n######## CÔNG CỤ / SCHEMA ########\n" + g["cong_cu"])
     print("\nTổng ký tự mỗi lượt:", "  ·  ".join(f"{k}: {v:,}".replace(",", ".") for k, v in tong.items()))
     nv = len(P.khoi_nhan_vat("{TEN_TRO_LY}", "người gửi bán / cho thuê nhà"))
-    print(f"NHÂN VẬT + GIỌNG (một bản dùng chung mọi prompt) {nv:,} / 3.000 · phần riêng lượt hỏi thông tin "
+    print(f"NHÂN VẬT + GIỌNG (một bản dùng chung mọi prompt) {nv:,} / 2.200 · phần riêng lượt hỏi thông tin "
           f"{len(P.LEAN_SYSTEM_PROMPT) - nv:,} / 1.800".replace(",", "."))
 
     loi: list[str] = []

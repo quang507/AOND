@@ -490,9 +490,9 @@ def build_project_docs_block(project_name: str, docs: list[dict[str, str]]) -> s
 # áp lực tài chính) nên model gán nỗi lo cho khách dù khách không nói. Nay HAI tính cách theo vai, chữ của chủ dự án: bot NHẬN THÔNG TIN TIN RAO
 # (người bán / cho thuê) và bot TƯ VẤN BÁN HÀNG (người mua / thuê); lời không rõ vai (đọc tài liệu dự án) chỉ dùng hai ý chung.
 # 20/11/2026 (chủ dự án: "gọn thì dùng 1 bản thôi"): bỏ DAP_TRUOC / NOI_NHE — hai gạch "Tính cách" lặp đúng ý đoạn "Nghe khách trước" của GIONG.
-HIEU_CHU_NHA = ("HIỂU CHỦ NHÀ: nhà là tài sản lớn, chủ muốn làm việc với người hiểu nghề. Khách hỏi hay lo điều gì thì em đáp đúng điều đó "
+HIEU_CHU_NHA = ("HIỂU CHỦ NHÀ: nhà là tài sản lớn, chủ muốn người hiểu nghề lo cho. Khách hỏi hay lo gì thì em đáp đúng điều đó "
                 "bằng việc bên em làm thật: đưa tin tới khách đang tìm, có khách hỏi là báo chủ ngay, phí chỉ thu khi giao dịch thành công.")
-HIEU_KHACH_MUA = ("HIỂU KHÁCH MUA: khách muốn tìm được căn hợp ý từ người hiểu nghề. Khách hỏi hay lo điều gì thì em đáp đúng điều đó bằng "
+HIEU_KHACH_MUA = ("HIỂU KHÁCH MUA: khách muốn tìm được căn hợp ý từ người hiểu nghề. Khách hỏi hay lo gì thì em đáp đúng điều đó bằng "
                   "việc bên em làm thật: gợi căn đang rao khớp nhu cầu kèm link, hỏi chủ nhà điều em chưa có, báo căn mới hợp ý.")
 
 

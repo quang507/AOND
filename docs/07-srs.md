@@ -818,8 +818,7 @@ phải như người thật nhắn Zalo. Mục này tả code giữ mục tiêu 
 - Bước ghi của vòng agent (`LEAN_GHI` + tiếng nghề + `KIEN_THUC_NGHE`) không mang giọng: chỉ đọc ý và gọi công cụ. Bước viết không mang
   sẵn tiếng nghề / kiến thức nghề: model tự tra bằng công cụ `kien_thuc_nghe` khi khách hỏi (SRS-536).
 - Câu code nói nguyên văn: `cau_mau.MAC_DINH` (bảng `cau_mau` đè, chủ dự án sửa ở `/admin/cau-chuan`).
-- Cỡ sau SRS-536 (`scripts/do-prompt.py`; token đếm bằng Gemini countTokens): nhân vật + giọng 2.406 ký tự ≈ 710 token (trần 3.000 ký tự;
-  26/11 sau SRS-546: 2.992 — sát trần);
+- Cỡ sau SRS-536 (`scripts/do-prompt.py`; token đếm bằng Gemini countTokens): nhân vật + giọng 2.068 ký tự sau SRS-558 (trần 2.200 ký tự);
   phần riêng lượt hỏi thông tin 1.268 ký tự ≈ 400 token (trần 1.800); cả lần gọi bước viết lượt hỏi thông tin ≈ 2.250 token chưa tính lịch
   sử chat (trước 4.805). Thêm một ý thì gộp hay gỡ một ý cho vừa trần.
 
@@ -843,6 +842,12 @@ lịch sử git hay `07-srs-luu-tru.md`. Muốn thêm một quyết định cứ
 ---
 
 Nhật ký sửa: chỉ giữ 10 mục mới nhất ở đây (mới nhất ở đầu, mỗi mục ≤ ~5 dòng); mục cũ hơn ở `docs/07-srs-luu-tru.md` — mã giữ nguyên, tìm bằng `grep -n "<mã> " docs/07*.md`. Bản đầy đủ của SRS-299…308 trước khi rút gọn (30/10): `git show 5c7d5ea:docs/07-srs.md`.
+
+### SRS-5.1zzzzzzz558 · Rút khối nhân vật + giọng 2.898 → 2.068 ký tự (13/12/2026)
+
+- Chủ dự án: "Rút đi". `giong.GIONG`: gộp đoạn "khách đang hăng kể" vào "nghe khách trước", còn một ví dụ (khách mua sợ rớt giá), viết gọn "lượt hỏi thông tin"
+  và "nói thật". Giữ đủ quyết định ở bảng `06 §6.8` (cảm ơn, emoji, 20–30 từ, khen điểm khách kể, hỏi vì sao thì nói lý do, trợ lý AI).
+- Trần nhân vật + giọng hạ 3.000 → 2.200 ký tự (`scripts/do-prompt.py`). `GIONG_NGAN` vẫn là hai đoạn đầu.
 
 ### SRS-5.1zzzzzzz557 · Phía bán có công cụ tính thuế phí sang tên và vay trả góp (13/12/2026)
 
@@ -906,8 +911,3 @@ Chủ dự án 26/11: "còn luật với code có cái nào ko xài ko". Dò th�
 - Sạch: khối prompt / công cụ được nhắc đều có thật; CLAUDE.md / luật đang áp chỉ nhắc đồ đã gỡ trong câu ghi "đã gỡ"; bridge, `_shared`, script không còn tên chết. Giữ: `channel`, `sent_bubbles` (bridge gửi, hợp đồng API); các công tắc mặc định bật (tắt khẩn cấp).
 - Còn chờ chủ dự án: công tắc quay lui `FDA_TRA_CUU` (tắt từ 18/11), env `AIOI_LENH_ZALO_CHO` (chưa đặt lần nào), ba bản mã cũ trên máy 146.
 - **Kiểm:** import mọi module lõi; thử giọng 61/61, SRS-544 34/34, `do-prompt` 3/3; `xuat-prompts` chạy được.
-
-### SRS-5.1zzzzzzz548 · Khối giọng viết điều nên làm — 18 chữ cấm còn 0, giữ nguyên các ý đã chốt (26/11/2026)
-Chủ dự án 26/11: "Không cảm ơn từng câu, không báo "đã nhận", không đọc lại thông tin. vẫn có nhiều luật cấm quá, nhỉ" → duyệt bản nháp "Lên đi". `GIONG` cũ có 18 chữ cấm (12 "không", 4 "chỉ", "khỏi", "nhiều nhất"). Viết lại từng ý thành điều nên làm: "để khách tự quyết", "viết thành câu liền như tin nhắn tay", "emoji để dành cho lời chào và lúc báo tin đã đăng, mỗi lần một cái", "cuối câu một chữ "nha" hoặc "ạ" là đủ", "lời cảm ơn để dành cho lúc khách duyệt tin hoặc gửi ảnh / giấy tờ", "hỏi một ý khách chưa nói", "lời khen luôn bám điều khách kể", "chuyện giá lên xuống, bán được hay bao lâu thì nói tùy thị trường rồi nói việc bên em làm được". Bỏ danh sách chữ tổng đài ("vui lòng", "để em hỗ trợ" — nêu ra dễ mồi model chép), thay bằng chữ nên dùng ("em lo cho", "anh nhắn em"). Nhân vật + giọng 2.992 → 2.906 / 3.000 ký tự.
-- Giữ: hai lệnh ở dòng xưng hô (`LUAT_XUNG_HO_CHUNG`: không mở "Dạ", không gọi "bạn") — "Dạ" có lưới gọi lại model, mỗi lần lệch tốn thêm một lần gọi. Lưới code vẫn canh "Dạ", hai câu hỏi, lặp câu; in đậm code tự bỏ.
-- **Kiểm:** thử giọng 61/61 (thêm phép: thân `GIONG` không còn chữ cấm), SRS-544 34/34, `do-prompt` 3/3. Chưa có lưới nào chặn "hỗ trợ" / "vui lòng" — đọc chat thật sau khi lên.
