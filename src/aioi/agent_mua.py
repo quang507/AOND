@@ -13,7 +13,7 @@ import time
 from typing import Any
 
 from . import du_an_mua
-from .mua import co_tieu_chi, dong_can, phap_ly_can, tim_sdt
+from .mua import cac_khu, co_tieu_chi, dong_can, tim_sdt
 
 log = logging.getLogger(__name__)
 
@@ -53,7 +53,7 @@ CONG_CU: list[dict[str, Any]] = [
         "input_schema": {
             "type": "object",
             "properties": {
-                "khu_vuc": {"type": "string", "description": "Quận / phường / đường / dự án"},
+                "khu_vuc": {"type": "string", "description": "Quận / phường / đường / dự án; nhiều khu cách nhau \";\""},
                 "loai_bds": {"type": "string", "description": "nha_pho, chung_cu, dat_tho_cu, biet_thu…"},
                 "ngan_sach": {"type": "string", "description": "Ngân sách theo lời khách (vd \"dưới 6 tỷ\")"},
                 "ngan_sach_tu": {"type": "string", "description": "Mức thấp nhất, một số kèm đơn vị (\"8 tỷ\")"},
@@ -76,7 +76,7 @@ CONG_CU: list[dict[str, Any]] = [
     },
     {
         "name": "so_sanh_can",
-        "description": "So sánh 2 đến 5 căn đang rao theo giá, đơn giá m² đất, diện tích, vị trí và pháp lý để khách cân nhắc lựa chọn (tương đương compare_listings).",
+        "description": "So sánh 2 đến 5 căn đang rao theo giá, giá mỗi m², diện tích, vị trí và pháp lý để khách cân nhắc lựa chọn (tương đương compare_listings).",
         "input_schema": {
             "type": "object",
             "properties": {
@@ -134,7 +134,7 @@ CONG_CU: list[dict[str, Any]] = [
         "input_schema": {
             "type": "object",
             "properties": {"ma": {"type": "string", "description": "Mã căn, vd ABCD1234"},
-                           "gio": {"type": "string", "description": "Giờ / ngày khách hẹn, viết rõ (vd \"3h chiều thứ 7\")"}},
+                           "gio": {"type": "string", "description": "Giờ và ngày khách hẹn, ĐẦY ĐỦ kể cả khi khách chỉ đổi một phần (vd \"3h chiều thứ 7\")"}},
             "required": ["ma", "gio"],
         },
     },
@@ -258,7 +258,7 @@ def cong_cu_ghi() -> list[dict[str, Any]]:
              "bang_chung": {"type": "object", "description": "ô → nguyên văn cụm trong lời khách", "additionalProperties": {"type": "string"}}},
              "required": ["fields", "bang_chung"]}},
         {"name": "viec_can",
-         "description": "Việc khách muốn làm với căn đang rao (khối \"mua\" trong luật): quan tâm, hẹn xem, hỏi chủ nhà, xin ảnh, chê căn, "
+         "description": "Việc khách muốn làm với căn đang rao (khối \"mua\" trong luật): quan tâm, hẹn / đổi / huỷ lịch xem, hỏi chủ nhà, xin ảnh, chê căn, "
                         "ngưng / bật báo căn, hỏi / tìm dự án, căn cụ thể. Hệ thống LÀM NGAY sau bước này (mã căn đối chiếu kho).",
          "input_schema": {"type": "object", "properties": copy.deepcopy(p["mua"]["properties"])}},
         {"name": "ghi_y_khach",
@@ -371,7 +371,7 @@ def chay_cong_cu(engine: Any, conv: Any, ten: str, inp: dict, gom: list[dict]) -
                     du_an_ds = []
                     if getattr(kho, "du_an_theo_khu", None) is not None:
                         try:
-                            du_an_ds = [d.get("name") for d in (kho.du_an_theo_khu(kv) or [])[:3] if d.get("name")]
+                            du_an_ds = [d.get("name") for d in (kho.du_an_theo_khu((cac_khu(kv) or [kv])[0]) or [])[:3] if d.get("name")]
                         except Exception as e:  # noqa: BLE001 — không có tên dự án thì vẫn hỏi ngân sách
                             log.warning("tim_can: du_an_theo_khu lỗi (%s)", type(e).__name__)
                     da_str = f" Dự án có trong kho ở khu này: {', '.join(du_an_ds)}." if du_an_ds else ""
@@ -409,17 +409,7 @@ def chay_cong_cu(engine: Any, conv: Any, ten: str, inp: dict, gom: list[dict]) -
                 return "Cần ít nhất 2 mã căn để so sánh."
             can = kho.can_theo_ma(ma) if getattr(kho, "can_theo_ma", None) is not None else []
             gom.extend(can)
-            if not can:
-                return "Không tìm thấy các căn này trong kho để so sánh."
-            dong = ["SO SÁNH CÁC CĂN TRONG KHO:"]
-            for c in can:
-                gia = c.get("price_vnd") or 0
-                gia_text = c.get("price_text") or (f"{gia / 1_000_000_000:.2f} tỷ" if gia else "Đang cập nhật")
-                dt = c.get("legal_area_m2") or c.get("usable_area_m2") or 0
-                don_gia = round(gia / dt / 1_000_000, 1) if gia and dt else 0
-                phap_ly = phap_ly_can(c) or "Đang cập nhật"
-                dong.append(f"- Căn #{c.get('code')}: Giá {gia_text} | Đơn giá đất ~{don_gia} tr/m² | Diện tích {dt}m² | {c.get('street') or ''}, {c.get('ward') or ''} | Pháp lý: {phap_ly}")
-            return "\n".join(dong)
+            return "SO SÁNH CÁC CĂN TRONG KHO:\n" + _dong(engine, can) if can else "Không tìm thấy các căn này trong kho để so sánh."   # SRS-5.1zzzzzzz560
         if ten == "tinh_thue_phi":
             from . import thue_phi
             gia_vnd = int(inp.get("gia_vnd") or 0)
@@ -458,7 +448,7 @@ def chay_cong_cu(engine: Any, conv: Any, ten: str, inp: dict, gom: list[dict]) -
             ra = du_an_mua.khoi_du_an(kq)
             if kq.get("khop") in ("ro", "gan") and isinstance(kq.get("du_an"), dict) and getattr(kho, "can_trong_du_an", None) is not None:
                 thue = getattr(conv.buyer_lead, "loai_giao_dich", "mua") == "thue"
-                can = kho.can_trong_du_an(str(kq["du_an"].get("id") or ""), thue=thue)
+                can = kho.can_trong_du_an(str(kq["du_an"].get("id") or ""), thue=thue, user_key=conv.user_key)
                 gom.extend(can)
                 engine._gan_ke_thua(can)
                 ra += du_an_mua.khoi_can_du_an({**kq, "can": can})
@@ -553,7 +543,7 @@ def _ghi_viec(engine: Any, conv: Any, ten: str, inp: dict, gom: list[dict]) -> s
     if c.get("id") in da:
         return "Việc này đã ghi ở lượt này rồi (xem khối EM VỪA GHI) — không ghi lại."
     bid = kho.khach_mua(conv.user_key) if getattr(kho, "khach_mua", None) is not None else None
-    ok = bool(bid) and (kho.ghi_hen_xem(bid, c, noi) if hen else kho.ghi_hoi_chu_nha(bid, c, noi))
+    ok = bid and (kho.ghi_hen_xem(bid, c, noi) if hen else kho.ghi_hoi_chu_nha(bid, c, noi))
     if not ok:
         return "Chưa ghi được (lỗi kho) — nói thật là em chưa ghi được, KHÔNG nói đã ghi."
     da.add(c.get("id"))
@@ -562,7 +552,7 @@ def _ghi_viec(engine: Any, conv: Any, ten: str, inp: dict, gom: list[dict]) -> s
     if not hen:
         return (f"ĐÃ GHI câu hỏi gửi chủ nhà căn #{c.get('code')}: \"{noi}\". Chủ nhà trả lời thì hệ thống tự nhắn khách (không có mốc giờ) — "
                 "báo khách MỘT lần là đã chuyển, không hứa giờ.")
-    ra = f"ĐÃ GHI: lịch hẹn xem căn #{c.get('code')} ({noi}) — chờ xác nhận với chủ nhà rồi báo lại khách."
+    ra = (f"ĐÃ {'ĐỔI GIỜ' if ok == 'doi' else 'GHI'}: lịch hẹn xem căn #{c.get('code')} ({noi}) — chờ xác nhận với chủ nhà rồi báo lại khách.")
     lead = conv.buyer_lead
     if lead is not None and not lead.fields.get("_da_xin_sdt"):   # xin số MỘT lần khi chốt lịch (SRS-148), cùng cờ với đường cũ
         lead.fields["_da_xin_sdt"] = "1"

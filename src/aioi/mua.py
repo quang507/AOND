@@ -111,23 +111,46 @@ def _q(s: str) -> str:
     return urllib.parse.quote(str(s), safe="")
 
 
-def _sach_khu(chu: str) -> str | None:
-    """Chữ khu vực khách nói → mẫu tìm: bỏ ký tự đại diện của ILIKE, lấy cụm đầu."""
-    k = re.sub(r"[%_\\,()*\"]+", " ", chu).strip()
-    return re.split(r"\s{2,}", k)[0].strip() or None
-
-
 _KY_TU_REGEX = re.compile(r"[.+?|${}()*]")
+_KHU_SO = re.compile(r"^(?:(q|quận)|(p|phường))\s*\.?\s*0?(\d{1,2})$", re.IGNORECASE)
+_KHU_NHO = re.compile(r"^(?:phường|xã|thị trấn|đường|hẻm|khu|dự án)\s", re.IGNORECASE)
+_KHU_LON = re.compile(r"^(?:quận|huyện|thành phố|tp|tỉnh)[\s.]", re.IGNORECASE)
 
 
-def mau_khu_tron(khu: str | None) -> str | None:
-    """Mẫu regex (PostgREST `imatch`) khớp TRỌN tên khu — SRS-5.1zzzzzzz553 (audit 25/11 P1): số không được dính số khác, "Quận 1" không ra
-    Quận 10 / 11 / 12 (`ilike *Quận 1*` cũ ra cả ba rồi gắn "đúng khu vực"). Ký tự đặc biệt của regex bọc trong [] — không dùng dấu gạch
+def cac_khu(chu: Any) -> list[str]:
+    """Ô `khu_vuc` (AI ghi, nhiều khu cách nhau ";") → danh sách tên khu chuẩn — MỘT nguồn cho mọi chỗ tìm căn (SRS-5.1zzzzzzz560): "Q7" / "Q.7" →
+    "Quận 7", "Quận Bình Thạnh" → "Bình Thạnh", "đường X" → "X" (cột tin có khi không kèm cấp). Hồ sơ cũ ngăn bằng ",", " / ", "hoặc" vẫn tách;
+    "Phường Tân Phong, Quận 7" là MỘT chỗ: giữ cấp nhỏ, riêng phường đánh số ("Phường 5, Quận 8") giữ quận vì quận nào cũng có."""
+    ra: list[str] = []
+    for cum in re.split(r"[;\n]|\s/\s|\s+hoặc\s+", str(chu or ""), flags=re.IGNORECASE):
+        phan: list[str] = []
+        for x in cum.split(","):
+            p = re.sub(r"\s+", " ", re.sub(r'[%_\\()*"\[\]^]+', " ", x)).strip(" .")
+            m = _KHU_SO.match(p)
+            if m:
+                p = f"{'Quận' if m.group(1) else 'Phường'} {m.group(3)}"
+            elif p.isdigit():   # "Quận 1, 3" → số sau theo cấp của khu trước
+                p = f"{'Phường' if phan and phan[-1].startswith('Phường ') else 'Quận'} {p}"
+            if p:
+                phan.append(p)
+        lon = [p for p in phan if _KHU_LON.match(p)]
+        if lon and any(_KHU_NHO.match(p) for p in phan):
+            phan = [p for p in phan if p not in lon and not _KHU_SO.match(p)] or lon
+        ra += [re.sub(r"(?i)^(?:(?:quận|huyện)\s+(?=\D)|đường\s+)", "", p) for p in phan]
+    return list(dict.fromkeys(ra))[:8]
+
+
+def mau_khu_tron(khu: list[str]) -> str | None:
+    """Mẫu regex (PostgREST `imatch`) khớp TRỌN tên MỘT trong các khu — SRS-5.1zzzzzzz553 (audit 25/11 P1): số không được dính số khác, "Quận 1"
+    không ra Quận 10 / 11 / 12 (`ilike *Quận 1*` cũ ra cả ba rồi gắn "đúng khu vực"). Ký tự đặc biệt của regex bọc trong [] — không dùng dấu gạch
     ngược vì PostgREST đọc nó trong chuỗi ngoặc kép là ký tự thoát."""
-    k = re.sub(r"\s+", " ", re.sub(r"[\[\]^\\]+", " ", khu or "")).strip()
-    if not k:
+    if not khu:
         return None
-    return "(^|[^0-9])" + _KY_TU_REGEX.sub(lambda m: f"[{m.group(0)}]", k) + "([^0-9]|$)"
+    return "(^|[^0-9])(" + "|".join(_KY_TU_REGEX.sub(lambda m: f"[{m.group(0)}]", k) for k in khu) + ")([^0-9]|$)"
+
+
+def khu_cua(lead: Any) -> list[str]:
+    return cac_khu(getattr(lead, "khu_vuc", None) or (getattr(lead, "fields", {}) or {}).get("khu_vuc"))
 
 
 _THU = ("thứ Hai", "thứ Ba", "thứ Tư", "thứ Năm", "thứ Sáu", "thứ Bảy", "Chủ nhật")
@@ -474,8 +497,9 @@ class KhoNguoiMua:
                                  "gan_duong": str(p.get("quan_cu") or "")}
         return sorted(gan.values(), key=lambda x: x["cach_m"])[:toi_da]
 
-    def can_trong_du_an(self, project_id: str, thue: bool = False, toi_da: int = 5) -> list[dict]:
-        """Căn ĐANG HIỆN trong một dự án (tin rao nối `project_id`), mới cập nhật trước — "bảng căn còn bán" (SRS-5.1zzzzzzz250)."""
+    def can_trong_du_an(self, project_id: str, thue: bool = False, toi_da: int = 5, user_key: str = "") -> list[dict]:
+        """Căn ĐANG HIỆN trong một dự án (tin rao nối `project_id`), mới cập nhật trước — "bảng căn còn bán" (SRS-5.1zzzzzzz250). `user_key` = khách
+        đang hỏi: bỏ căn khách đã chê / chính khách rao (SRS-5.1zzzzzzz560)."""
         if not (self.is_configured and project_id):
             return []
         hien = ",".join(TRANG_THAI_HIEN)
@@ -485,6 +509,8 @@ class KhoNguoiMua:
         except Exception as e:  # noqa: BLE001
             log.warning("can_trong_du_an lỗi: %s", e)
             return []
+        bo = self.can_khong_hop(user_key)
+        can = [c for c in can if c.get("id") not in bo]
         self._gan_so_anh(can)
         return can
 
@@ -515,13 +541,12 @@ class KhoNguoiMua:
     # --- Công cụ tìm nhà (SRS-5.1zzzzzzz138) -------------------------------------------------------------------------------
     def can_phu_hop(self, lead: Any, toi_da: int = 3, loai_tru: set[str] | None = None) -> list[dict]:
         """Căn gợi ý cho khách: `tim_nha` (lọc cứng bán / thuê / loại / giá, điểm mềm khu vực / diện tích / phòng ngủ / xe hơi + vector).
-        Hàm DB lỗi / chưa có thì về cách lọc cứng cũ — bot không mất rổ hàng. `loai_tru` = id căn khách đã chê (SRS-5.1zzzzzzz175): không
-        đưa lại — xin thêm bấy nhiêu căn rồi lọc ở đây (hàm DB không nhận danh sách loại trừ)."""
+        Hàm DB lỗi / chưa có thì về cách lọc cứng cũ — bot không mất rổ hàng. `loai_tru` = id căn không đưa cho khách này (`can_khong_hop`)."""
         if not self.is_configured or lead is None or not co_tieu_chi(lead) or self.ngan_sach_chua_ro(lead):
             return []   # SRS-5.1zzzzzzz146 / 214: chưa đủ khu vực + ngân sách thì không đoán căn — hỏi trước; SRS-553: ngân sách chưa ra số cũng vậy
         loai_tru = set(loai_tru or ())
         try:
-            can = self.tim_nha(lead, toi_da + len(loai_tru) + 2)
+            can = self.tim_nha(lead, toi_da + 2, loai_tru)
         except Exception as e:  # noqa: BLE001
             log.warning("tim_nha lỗi, về lọc cứng: %s", e)
             can = self._can_phu_hop_loc_cung(lead, toi_da + len(loai_tru) + 2)
@@ -543,9 +568,17 @@ class KhoNguoiMua:
             return {}
         return {str(r.get("id")): khoa_nha(r.get("street"), r.get("ward"), r.get("dia_chi")) for r in rows if r.get("id")}
 
+    def _id_khach(self, user_key: str) -> str | None:
+        """buyers.id của Zalo này nếu ĐÃ có (không tạo dòng `buyers`)."""
+        bid = self.__dict__.setdefault("_buyer_cache", {}).get(user_key)
+        if not bid:
+            rows = self._get(f"buyers?zalo_user_id=eq.{_q(user_key)}&select=id")
+            bid = rows[0]["id"] if rows else None
+        return bid
+
     def can_khong_hop(self, user_key: str) -> set[str]:
-        """id các căn khách đã CHÊ (`interests.trang_thai = khong_hop`, SRS-5.1zzzzzzz175) — `can_phu_hop` và `bao_can_moi` không đưa lại.
-        Nhớ 60 giây theo khách; lỗi mạng → rỗng (thà gợi lại một căn còn hơn câm). Không tạo dòng `buyers` ở đây."""
+        """id các căn không đưa cho khách này: căn khách đã CHÊ (`interests.trang_thai = khong_hop`, SRS-5.1zzzzzzz175) và căn CHÍNH KHÁCH đang rao
+        (SRS-5.1zzzzzzz560: một Zalo vừa bán vừa mua). Nhớ 60 giây theo khách; lỗi mạng → rỗng (thà gợi lại một căn còn hơn câm)."""
         if not (self.is_configured and user_key):
             return set()
         nho = self.__dict__.setdefault("_nho_khong_hop", {})
@@ -554,13 +587,12 @@ class KhoNguoiMua:
             return nho[user_key][1]
         ra: set[str] = set()
         try:
-            bid = self.__dict__.setdefault("_buyer_cache", {}).get(user_key)
-            if not bid:
-                rows = self._get(f"buyers?zalo_user_id=eq.{_q(user_key)}&select=id")
-                bid = rows[0]["id"] if rows else None
+            ra = {r["id"] for r in self._get(f"listings?select=id,sellers!listings_seller_id_fkey!inner(zalo_user_id)"
+                                             f"&sellers.zalo_user_id=eq.{_q(user_key)}&limit=200") or [] if r.get("id")}
+            bid = self._id_khach(user_key)
             if bid:
-                ra = {r["listing_id"] for r in self._get(f"interests?buyer_id=eq.{bid}&trang_thai=eq.khong_hop&select=listing_id")
-                      if r.get("listing_id")}
+                ra |= {r["listing_id"] for r in self._get(f"interests?buyer_id=eq.{bid}&trang_thai=eq.khong_hop&select=listing_id")
+                       if r.get("listing_id")}
         except Exception as e:  # noqa: BLE001
             log.warning("can_khong_hop lỗi: %s", e)
         if len(nho) > 500:
@@ -568,28 +600,30 @@ class KhoNguoiMua:
         nho[user_key] = (hien, ra)
         return ra
 
-    def tim_nha(self, lead: Any, toi_da: int = 3) -> list[dict]:
+    def tim_nha(self, lead: Any, toi_da: int = 3, loai_tru: set[str] | None = None) -> list[dict]:
         """MỘT lượt gọi DB. Quota: chỉ nhúng khi khách có lời tả nhu cầu (yên tĩnh, ông bà…); nhúng nhớ theo chữ; kết quả nhớ 60 giây."""
         f = getattr(lead, "fields", {}) or {}
+        san, ns = self.khoang_gia(lead)
         tham_so = {
             "p_deal": "cho_thue" if getattr(lead, "loai_giao_dich", "mua") == "thue" else "ban",
             "p_loai": _LOAI_MUA_SANG_DB.get(str(getattr(lead, "loai_bds", None) or f.get("loai_bds") or "").strip().lower()),
             "p_gia_max": self._gia_toi_da(lead),
-            "p_khu": _sach_khu(str(getattr(lead, "khu_vuc", None) or f.get("khu_vuc") or "")),
+            "p_khu": "; ".join(khu_cua(lead)) or None,   # SRS-5.1zzzzzzz560: nhiều khu, khớp khu nào cũng là đúng khu
             "p_dt_min": khoang_dien_tich(lead)[0],
             "p_pn_min": (int(_so_dau(getattr(lead, "so_phong_ngu", None) or f.get("so_phong_ngu")) or 0) or None),
             "p_xe_hoi": _can_xe_hoi(lead),
             "p_limit": toi_da,
             "p_tien_ich": loai_tien_ich(lead) or None,   # SRS-5.1zzzzzzz179: loại tiện ích khách muốn gần (≤ 1 km, cộng điểm)
             "p_tang_min": _so_tang(lead),                # SRS-5.1zzzzzzz262: số tầng khách muốn (tính cả trệt, cộng điểm)
+            "p_gia_min": int(san * SAN_NOI) if san else None,   # SRS-5.1zzzzzzz560: lọc sàn TRONG DB — lọc sau khi DB cắt còn 5 căn thì có thể ra rỗng
+            "p_loai_tru": sorted(loai_tru or ()) or None,
         }
         tham_so["p_vec"] = self._vec_nhu_cau(lead)
         khoa = repr(sorted((k, v) for k, v in tham_so.items() if k != "p_vec")) + "|" + _chu_nhu_cau(lead)
         nho = self.__dict__.setdefault("_nho_tim_nha", {})
         hien = time.time()
-        gia_min = self.khoang_gia(lead)[0]
         if khoa in nho and hien - nho[khoa][0] < 60:
-            return _tren_san(nho[khoa][1], gia_min)
+            return nho[khoa][1]
         kq = self._request("POST", "rpc/tim_nha", data=tham_so)
         can: list[dict] = []
         for r in kq if isinstance(kq, list) else []:
@@ -598,7 +632,6 @@ class KhoNguoiMua:
             can.append(c)
         # SRS-5.1zzzzzzz145: `tim_nha` nới trần giá 20 % nhưng giá không là điểm — căn vượt ngân sách có thể đứng TRÊN căn đúng ngân sách
         # (chat thử 23/10: "dưới 6 tỷ" → 6,2 tỷ xếp trước 5,5 tỷ). Đánh dấu mức vượt và xếp căn đúng ngân sách lên trước (sắp ổn định).
-        ns = self.khoang_gia(lead)[1]
         if ns:
             for c in can:
                 g = c.get("price_vnd")
@@ -610,7 +643,7 @@ class KhoNguoiMua:
         if len(nho) > 200:
             nho.clear()
         nho[khoa] = (hien, can)
-        return _tren_san(can, gia_min)
+        return can
 
     def _ngan_sach_vnd(self, ns: str) -> int | None:
         """Ngân sách khách nêu (đồng) — `parse_vnd` là hàm cố định của DB nên nhớ theo chữ (khỏi gọi mỗi lượt)."""
@@ -698,20 +731,16 @@ class KhoNguoiMua:
         loai = _LOAI_MUA_SANG_DB.get(str(getattr(lead, "loai_bds", None) or f.get("loai_bds") or "").strip().lower())
         if loai:
             loc.append(f"property_type=eq.{loai}")
-        # Ký tự cú pháp của PostgREST (`,` `(` `)` `*` `"`) trong chữ khách làm hỏng bộ lọc `or=(…)` — `_sach_khu` bỏ trước khi ghép.
-        mau = mau_khu_tron(_sach_khu(str(getattr(lead, "khu_vuc", None) or f.get("khu_vuc") or "")))
+        # Ký tự cú pháp của PostgREST (`,` `(` `)` `*` `"`) trong chữ khách làm hỏng bộ lọc `or=(…)` — `cac_khu` bỏ trước khi ghép.
+        mau = mau_khu_tron(khu_cua(lead))
         if mau:   # SRS-5.1zzzzzzz553: khớp trọn tên khu ("Quận 1" không ra Quận 10)
             m = _q(mau)
             loc.append(f'or=(district.imatch."{m}",ward.imatch."{m}",street.imatch."{m}")')
-        ns = str(getattr(lead, "ngan_sach", None) or f.get("ngan_sach") or "").strip()
+        san, ns = self.khoang_gia(lead)   # SRS-5.1zzzzzzz560: bản trước đọc "từ 8 tỷ" thành TRẦN 8 tỷ
         if ns:
-            try:
-                tran = self._request("POST", "rpc/parse_vnd", data={"p": ns})
-            except Exception as e:  # noqa: BLE001
-                log.warning("parse_vnd lỗi: %s", e)
-                tran = None
-            if isinstance(tran, (int, float)) and tran > 0:
-                loc.append(f"price_vnd=lte.{int(tran * 1.1)}")
+            loc.append(f"price_vnd=lte.{int(ns * 1.1)}")
+        if san:
+            loc.append(f"price_vnd=gte.{int(san * SAN_NOI)}")
         try:
             return danh_dau_lech(self._get(f"listings?{'&'.join(loc)}&select={COT_CAN}&order=updated_at.desc&limit={toi_da}"), lead)
         except Exception as e:  # noqa: BLE001
@@ -730,7 +759,7 @@ class KhoNguoiMua:
         loai = _LOAI_MUA_SANG_DB.get(str(getattr(lead, "loai_bds", None) or f.get("loai_bds") or "").strip().lower())
         if loai:
             loc.append(f"property_type=eq.{loai}")
-        mau = mau_khu_tron(_sach_khu(str(getattr(lead, "khu_vuc", None) or f.get("khu_vuc") or "")))
+        mau = mau_khu_tron(khu_cua(lead))
         if mau:   # SRS-5.1zzzzzzz553 (audit 25/11 P1): khớp trọn tên khu — "Quận 1" không ra Quận 10 / 11 / 12
             m = _q(mau)
             loc.append(f'or=(district.imatch."{m}",ward.imatch."{m}",street.imatch."{m}")')
@@ -791,31 +820,58 @@ class KhoNguoiMua:
             log.warning("ngung_bao_can lỗi: %s", e)
             return False
 
-    def ghi_hen_xem(self, buyer_id: str, can: dict, gio: str) -> bool:
-        """Một lịch đang chờ cho mỗi (khách, căn): đã có lịch `proposed` / `pending` thì không tạo thêm — nhưng giờ khách nói THÊM sau đó
-        ("chiều" rồi "4h") được gộp vào lịch cũ (SRS-5.1zzzzzzz157: chị Ngân 23/10 nói "chiều" lúc ghi lịch, "4h" nói sau không vào DB nên
-        người phụ trách chỉ thấy "chiều")."""
+    def _lich_xem(self, buyer_id: str) -> list[dict]:
+        """Lịch xem CÒN HIỆU LỰC của khách (chờ xác nhận / đã chốt), mới trước; lịch chốt mà buổi xem qua rồi (không
+        ghi được giờ xem: quá 30 ngày) thì không tính."""
+        hien = datetime.now(timezone.utc)
+        iso = lambda t: t.strftime("%Y-%m-%dT%H:%M:%SZ")   # noqa: E731
+        return self._get(f"viewings?buyer_id=eq.{buyer_id}&status=in.(proposed,pending,confirmed)"
+                         f"&or=(status.neq.confirmed,slot.gte.%22{iso(hien)}%22,and(slot.is.null,created_at.gte.%22{iso(hien - timedelta(days=30))}%22))"
+                         "&select=id,listing_id,listing_code,time_text,status&order=created_at.desc&limit=10") or []
+
+    def ghi_hen_xem(self, buyer_id: str, can: dict, gio: str) -> str:
+        """MỘT lịch còn hiệu lực cho mỗi (khách, căn) — trả "moi" / "doi" / "giu", "" = lỗi. `gio` là giờ ĐẦY ĐỦ AI đọc ra sau khi khách đổi / nói
+        thêm ("chiều" rồi "4h" → "4h chiều", SRS-157) nên ghi ĐÈ, không nối chuỗi (SRS-5.1zzzzzzz560: "15h" đổi "5h" từng giữ "15h"). Lịch đã chốt
+        mà đổi giờ → chính dòng đó về `proposed`, chờ xác nhận lại. Trigger DB báo admin khi tạo / đổi giờ."""
+        gio = gio.strip()[:200]
         try:
-            co = self._get(f"viewings?buyer_id=eq.{buyer_id}&listing_id=eq.{can['id']}&status=in.(proposed,pending)&select=id,time_text")
+            co = next((v for v in self._lich_xem(buyer_id) if v.get("listing_id") == can["id"]), None)
             if co:
-                gop = gop_gio_hen(co[0].get("time_text"), gio)
-                if gop != (co[0].get("time_text") or ""):
-                    self._request("PATCH", f"viewings?id=eq.{co[0]['id']}", data={"time_text": gop}, prefer="return=minimal")
-                return True
+                if _cung_gio(co.get("time_text"), gio):
+                    return "giu"
+                self._patch(f"viewings?id=eq.{co['id']}",
+                            {"time_text": gio, **({"status": "proposed", "slot": None} if co.get("status") == "confirmed" else {})})
+                return "doi"
             self._post("viewings", {"listing_id": can["id"], "listing_code": can.get("code"), "buyer_id": buyer_id,
-                                    "time_text": gio[:200], "status": "proposed", "source": "bot_python"},
-                       prefer="return=minimal")
-            return True
+                                    "time_text": gio, "status": "proposed", "source": "bot_python"}, prefer="return=minimal")
+            return "moi"
         except Exception as e:  # noqa: BLE001
             log.warning("ghi_hen_xem lỗi: %s", e)
-            return False
+            return ""
+
+    def huy_hen_xem(self, buyer_id: str, ma: list[str]) -> tuple[list[dict], list[dict]]:
+        """Khách huỷ lịch xem căn `ma` (SRS-5.1zzzzzzz560) → (lịch vừa huỷ, lịch còn hiệu lực trước khi huỷ). Mã không khớp mà khách chỉ có một lịch
+        thì là lịch đó; nhiều lịch thì không đoán. Trigger DB báo admin. Lỗi kho thì ném."""
+        lich = self._lich_xem(buyer_id)
+        ma = {str(m).strip().lstrip("#").upper() for m in ma}
+        huy = [v for v in lich if str(v.get("listing_code") or "").upper() in ma] or (lich if len(lich) == 1 else [])
+        if huy:
+            self._patch(f"viewings?id=in.({','.join(v['id'] for v in huy)})", {"status": "cancelled"})
+        return huy, lich
+
+    def lich_xem_cua(self, user_key: str) -> list[dict]:
+        """Lịch xem còn hiệu lực theo Zalo của khách — cho lượt ĐỌC Ý biết giờ đang ghi để ghi giờ đầy đủ khi khách đổi / huỷ. Lỗi → []."""
+        try:
+            bid = self._id_khach(user_key) if self.is_configured and user_key else None
+            return self._lich_xem(bid) if bid else []
+        except Exception as e:  # noqa: BLE001
+            log.warning("lich_xem_cua lỗi: %s", e)
+            return []
 
     def lich_dang_cho(self, buyer_id: str) -> list[dict]:
         """Lịch hẹn xem khách này đang chờ xác nhận (mã căn + chữ giờ đã ghi) — cho lời đáp biết lịch đã có gì, khỏi hỏi lại / tự thêm ngày."""
         try:
-            rows = self._get(f"viewings?buyer_id=eq.{buyer_id}&status=in.(proposed,pending)&select=listing_code,time_text"
-                             "&order=created_at.desc&limit=3")
-            return [r for r in rows if isinstance(r, dict) and r.get("time_text")]
+            return [r for r in self._lich_xem(buyer_id) if r.get("status") != "confirmed" and r.get("time_text")][:3]
         except Exception as e:  # noqa: BLE001
             log.warning("lich_dang_cho lỗi: %s", e)
             return []
@@ -905,7 +961,7 @@ class KhoNguoiMua:
 
     # --- Trả lời câu khách hỏi ----------------------------------------------------------------------------------------
     def cau_hoi_cho_nguoi_ban(self, user_key: str) -> list[dict]:
-        """Câu khách hỏi đang chờ CHÍNH người rao này trả lời (giao `seller`), mới trước. Nhớ 60 giây mỗi người — lượt chat nào của
+        """Câu khách hỏi đang chờ về căn của CHÍNH người rao này (kể cả câu quá hạn đã chuyển admin — chủ đáp muộn vẫn tới khách, SRS-560), mới trước. Nhớ 60 giây mỗi người — lượt chat nào của
         người rao cũng gọi; trả lời xong thì xoá nhớ (`tra_loi_cau_hoi`)."""
         if not (self.is_configured and user_key):
             return []
@@ -926,26 +982,31 @@ class KhoNguoiMua:
                 return []
             ma = {t["id"]: t.get("code") for t in tin}
             ds = ",".join(ma)
-            rows = self._get(f"info_requests?listing_id=in.({ds})&status=eq.pending&assignee=eq.seller&source=eq.buyer_ask"
+            rows = self._get(f"info_requests?listing_id=in.({ds})&status=eq.pending&source=eq.buyer_ask"
+                             "&or=(assignee.eq.seller,chu_nha_qua_han_at.not.is.null)"
                              f"&question=not.in.(xac_nhan_lich,con_ban)&select=id,listing_id,question&order=created_at.desc&limit=5")
-            return [{**r, "code": ma.get(r["listing_id"])} for r in rows]
+            return [{**r, "code": ma.get(r["listing_id"])} for r in {(r["listing_id"], r["question"]): r for r in rows}.values()]   # nhiều khách hỏi cùng câu → một dòng
         except Exception as e:  # noqa: BLE001
             log.warning("cau_hoi_cho_nguoi_ban lỗi: %s", e)
             return []
 
     def tra_loi_cau_hoi(self, ir_id: str, tra_loi: str) -> bool:
         """Đặt câu trả lời → trigger `info_request_bao_lai_khach` nhắn lại khách. SRS-5.1zzzzzzz552: lời đã che SĐT / link / số nhà của căn
-        (`che_loi_chuyen`) — chủ nhà hay admin gõ gì thì khách cũng không nhận số / link để giao dịch ngoài."""
+        (`che_loi_chuyen`) — chủ nhà hay admin gõ gì thì khách cũng không nhận số / link để giao dịch ngoài. Khách khác đang chờ CÙNG câu ở cùng căn
+        cũng nhận lời này (SRS-5.1zzzzzzz560), trừ câu xác nhận lịch (mỗi khách một giờ)."""
         self.__dict__.setdefault("_cau_hoi_nho", {}).clear()
+        loc = f"id=eq.{_q(ir_id)}"
         try:
-            dc = self._get(f"info_requests?id=eq.{_q(ir_id)}&select=listings(location_raw)") or [{}]
+            dc = self._get(f"info_requests?id=eq.{_q(ir_id)}&select=listing_id,question,listings(location_raw)") or [{}]
             so_nha = ((dc[0] or {}).get("listings") or {}).get("location_raw")
+            if dc[0].get("listing_id") and dc[0].get("question") not in (None, "", "xac_nhan_lich"):
+                loc = f"listing_id=eq.{dc[0]['listing_id']}&question=eq.{_q(dc[0]['question'])}&source=eq.buyer_ask"
         except Exception as e:  # noqa: BLE001 — không đọc được địa chỉ thì vẫn che SĐT / link / số nhà có chữ dẫn
             log.warning("tra_loi_cau_hoi: đọc địa chỉ căn lỗi (%s)", type(e).__name__)
             so_nha = None
         try:
             from datetime import datetime, timezone
-            self._patch(f"info_requests?id=eq.{_q(ir_id)}&status=eq.pending",
+            self._patch(f"info_requests?{loc}&status=eq.pending",
                         {"status": "answered", "answer": che_loi_chuyen(tra_loi.strip(), so_nha)[:1000],
                          "answered_at": datetime.now(timezone.utc).isoformat()})
             return True
@@ -1188,12 +1249,6 @@ def dong_can(c: dict) -> str:
 SAN_NOI = 0.8
 
 
-def _tren_san(can: list[dict], san: int | None) -> list[dict]:
-    if not san:
-        return can
-    return [c for c in can if not (isinstance(c.get("price_vnd"), (int, float)) and c["price_vnd"] < san * SAN_NOI)]
-
-
 def co_tieu_chi(lead: Any) -> bool:
     """Đủ tiêu chí để gợi ý căn: khách đã nêu CẢ KHU VỰC VÀ NGÂN SÁCH (SRS-5.1zzzzzzz214, chủ dự án 27/10 "ừ" — khách ảo 26/10: Thư thuê
     7–9 triệu mới nói khu vực đã bị đưa căn 17 triệu; bản cũ "hoặc"). Loại BĐS một mình chưa đủ — "nhà phố" thì căn nào cũng khớp."""
@@ -1254,15 +1309,24 @@ def khoi_can_lap_viec(can: list[dict]) -> str:
             + "\n".join(f"- {dong_can(c)}" for c in can) + "\n")
 
 
-def gop_gio_hen(cu: str | None, moi: str) -> str:
-    """Gộp chữ giờ hẹn khách nói thêm vào chữ đã ghi: đã có trong chữ cũ thì giữ, chữ cũ nằm trong chữ mới thì lấy chữ mới, còn lại nối
-    ("chiều" + "4h" → "chiều, 4h"). Chỉ so chữ, không đoán ý; tối đa 200 ký tự như cột."""
-    cu, moi = (cu or "").strip(), (moi or "").strip()
-    if not moi or moi.lower() in cu.lower():
-        return cu
-    if not cu or cu.lower() in moi.lower():
-        return moi[:200]
-    return f"{cu}, {moi}"[:200]
+def _cung_gio(cu: str | None, moi: str) -> bool:
+    """Giờ AI ghi không thêm gì so với giờ đang ghi (các chữ / số của nó đã có, ĐÚNG THỨ TỰ: "3 giờ thứ 7" khác "7 giờ thứ 3") → không phải đổi giờ,
+    khỏi báo admin thừa."""
+    from .dia_danh import bo_dau
+    tach = lambda s: re.findall(r"[0-9a-z]+", bo_dau(str(s or "")).lower())   # noqa: E731
+    con = iter(tach(cu))
+    return all(x in con for x in tach(moi))
+
+
+def khoi_lich_lap_viec(lich: list[dict]) -> str:
+    """Lịch xem còn hiệu lực cho lượt ĐỌC Ý (SRS-5.1zzzzzzz560) — chỉ có khi khách đang có lịch."""
+    if not lich:
+        return ""
+    return ("\nLỊCH XEM KHÁCH ĐANG CÓ:\n"
+            + "\n".join(f"- #{v.get('listing_code') or '?'}: \"{v.get('time_text') or '?'}\" ({'đã chốt' if v.get('status') == 'confirmed' else 'chờ xác nhận'})"
+                        for v in lich)
+            + "\nKhách đổi hoặc nói rõ thêm giờ → hen_xem = giờ ĐẦY ĐỦ sau khi đổi (cả ngày lẫn giờ), ma_can = căn đó. Khách huỷ → huy_hen. Tin này "
+              "không nói tới lịch → bỏ trống cả hai.\n")
 
 
 def goi_toi(pronoun: str | None, ten: str | None = None) -> tuple[str, str]:
@@ -1306,9 +1370,12 @@ def khoi_viec_vua_ghi(viec: list[str]) -> str:
             "Cả lượt tối đa MỘT câu hỏi: việc nào ở trên dặn hỏi thì câu đó THAY câu hỏi nhu cầu.\n")
 
 
-def khoi_cau_hoi_cho(cau: list[dict]) -> str:
-    """Cho người rao: các câu khách hỏi đang chờ họ trả lời (có id để lượt lập thao tác chỉ đúng câu)."""
+def khoi_cau_hoi_cho(cau: list[dict], vai_mua: bool = False) -> str:
+    """Cho người rao: các câu khách hỏi đang chờ họ trả lời (có id để lượt lập thao tác chỉ đúng câu). `vai_mua`: người này đang nói chuyện tìm mua
+    — form mua không có đoạn luật TRẢ LỜI CÂU KHÁCH HỎI nên dặn một dòng ở đây (chỉ khi có câu chờ, SRS-5.1zzzzzzz560)."""
     if not cau:
         return ""
     return ("\nCÂU KHÁCH MUA ĐANG HỎI CHỦ NHÀ (chờ trả lời):\n"
-            + "\n".join(f"- id={c['id']} · căn #{c.get('code')}: \"{c.get('question')}\"" for c in cau) + "\n")
+            + "\n".join(f"- id={c['id']} · căn #{c.get('code')}: \"{c.get('question')}\"" for c in cau) + "\n"
+            + ("Khách mua này cũng là CHỦ các căn trên: tin vừa nhắn trả lời đúng câu nào → tra_loi_khach_hoi (id câu, nguyên văn câu trả lời); không thì "
+               "bỏ trống.\n" if vai_mua else ""))

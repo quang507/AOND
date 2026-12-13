@@ -888,6 +888,15 @@ class SupabaseConversationStore(KhoNguoiMua):
             log.warning("Đọc human_hold lỗi: %s", e)
         return False
 
+    def trang_thai_zalo(self, user_key: str) -> tuple[str, float]:
+        """(số Zalo khách nhắn tới, người thật đang nói tới lúc nào) — hai ô chỉ SQLite giữ (SRS-5.1zzzzzzz560). Không có / lỗi → ("", 0)."""
+        try:
+            cu = self.fallback.load(user_key) if self.fallback else None
+        except Exception as e:  # noqa: BLE001
+            log.warning("trang_thai_zalo: đọc SQLite lỗi (%s)", type(e).__name__)
+            cu = None
+        return (cu.so_nhan or "", cu.nhuong_san_den or 0.0) if cu else ("", 0.0)
+
     def _xep_tin_admin(self, row: dict, user_key: str | None = None) -> bool:
         """MỘT cửa cho mọi tin nội bộ nhắn admin (`reminders` kind "escalation", bridge kéo qua escalation-feed) từ lõi — SRS-5.1zzzzzzz321
         (bắn thử ban-thu-mua 02/11: lịch xem của "Khách thử" nhắn tới admin thật). ID thử (`la_id_thu`, cùng danh sách với DB) thì không xếp.

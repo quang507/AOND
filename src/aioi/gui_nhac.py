@@ -11,7 +11,7 @@ Trigger DB đẻ bốn loại nhắc mà từ 18/10 (gỡ edge function `nudge`,
 
 Chủ dự án 27/10: "sửa 1 … lõi python tự gửi". Câu chữ là câu mẫu (`cau_mau`: bao_tra_loi_chu_nha / bao_lich_da_chot / bao_can_da_ban /
 hoi_cam_nhan_sau_xem) code điền từ cột THẬT (`info_requests.answer`, `viewings.time_text`, `listings.code`), không gọi model. Ba loại tự
-động chỉ đi trong khung 8–21 giờ (cùng `bao_can_moi`); tin admin gửi ngay. Gửi hụt: đếm `attempts`, hẹn `next_retry_at`, quá
+động chỉ đi trong khung 8–21 giờ (cùng `bao_can_moi`) và lùi lại khi người thật đang nói với khách; tin admin gửi ngay. Gửi hụt: đếm `attempts`, hẹn `next_retry_at`, quá
 `ATTEMPTS_TOI_DA` thì `dead` kèm `last_error`. KHÔNG ghi `noi_dung_gui` khi còn pending — escalation-feed cũng kéo dòng có cột đó
 (nhánh `soanSan`), ghi sớm là hai bên cùng gửi."""
 from __future__ import annotations
@@ -36,6 +36,7 @@ CHO_LEN_WEB_PHUT = 10
 CHO_LEN_WEB_TOI_DA = timedelta(days=7)
 ATTEMPTS_TOI_DA = 5
 TOI_DA_MOT_LUOT = 10
+HOAN_NGUOI_THAT_PHUT = 10   # người thật đang nói với khách → nhắc tự động lùi chừng này rồi xét lại (SRS-5.1zzzzzzz560)
 # SRS-5.1zzzzzzz543 (audit ECC P2-5): bridge đã gửi mà PATCH `sent` hụt (Supabase chớp) → dòng còn `pending`, bản trước gửi lại mỗi lượt quét.
 # Nhớ id → (nội dung, giờ gửi) trong bộ nhớ tiến trình; lượt sau chỉ ghi lại `sent`, KHÔNG gửi lại. Lõi khởi động lại thì mất bản nhớ.
 _DA_GUI_CHUA_KET: dict[str, tuple[str, datetime]] = {}
@@ -177,9 +178,19 @@ def _ket(kho: Any, r: dict, status: str, bay_gio: datetime, loi: str | None = No
     kho._patch(f"reminders?id=eq.{_q(r['id'])}", du)
 
 
+def _nguoi_that_dang_noi(kho: Any, zalo: str, bay_gio: datetime) -> bool:
+    """Người thật vừa nói (mốc nhường sân, SQLite) hoặc admin đang giữ hội thoại (`human_hold`)."""
+    tt, giu = getattr(kho, "trang_thai_zalo", None), getattr(kho, "dang_giu_hoi_thoai", None)
+    return bool((tt is not None and tt(zalo)[1] > bay_gio.timestamp()) or (giu is not None and giu(zalo)))
+
+
 def _hut(kho: Any, r: dict, bay_gio: datetime, loi: str) -> None:
-    """Gửi hụt: đếm lần, hẹn thử lại (5 phút × số lần), quá trần thì `dead` — không bao giờ gửi đúp vì dòng vẫn pending tới khi bridge nhận."""
+    """Gửi hụt: đếm lần, hẹn thử lại (5 phút × số lần), quá trần thì `dead` — không bao giờ gửi đúp vì dòng vẫn pending tới khi bridge nhận.
+    Tin admin soạn hụt lần ĐẦU thì ghi sổ lỗi (SRS-5.1zzzzzzz560): admin tưởng đã gửi mà khách không nhận."""
     lan = int(r.get("attempts") or 0) + 1
+    ghi = getattr(kho, "_ghi_so_loi", None)
+    if lan == 1 and r.get("kind") == "admin_reply" and ghi is not None:
+        ghi("gui nhac", f"tin admin soạn (nhắc {r.get('id')}) chưa tới khách, đang thử lại: {loi.split(':', 1)[0]}")
     if lan >= ATTEMPTS_TOI_DA:
         _ket(kho, r, "dead", bay_gio, loi=f"hụt {lan} lần: {loi}")
         return
@@ -197,11 +208,12 @@ def chay_mot_luot(kho: Any, gui: Callable[[str, str], bool], xung_ho_cua: Callab
     if not getattr(kho, "is_configured", False):
         return []
     now = _iso(bay_gio)
-    rows = kho._get(f"reminders?status=eq.pending&kind=in.({','.join(KIND_LOI)})&due_at=lte.{_q(now)}"
+    trong_gio = trong_khung_gio(bay_gio)
+    # SRS-5.1zzzzzzz560: ngoài giờ chỉ lấy tin admin — bản trước 10 nhắc tự động treo tới sáng chiếm hết lượt, tin admin gõ đêm không đi.
+    rows = kho._get(f"reminders?status=eq.pending&kind=in.({','.join(KIND_LOI if trong_gio else ('admin_reply',))})&due_at=lte.{_q(now)}"
                     f"&or=(next_retry_at.is.null,next_retry_at.lte.{_q(now)})"
                     "&select=id,kind,note,buyer_id,seller_id,listing_id,viewing_id,info_request_id,attempts,created_at&order=due_at.asc"
                     f"&limit={TOI_DA_MOT_LUOT}")
-    trong_gio = trong_khung_gio(bay_gio)
     ra: list[dict] = []
     for r in rows:
         rid = str(r.get("id"))
@@ -213,14 +225,15 @@ def chay_mot_luot(kho: Any, gui: Callable[[str, str], bool], xung_ho_cua: Callab
             except Exception as e:  # noqa: BLE001
                 log.warning("gui_nhac: ghi lại sent %s vẫn hụt (%s)", rid, type(e).__name__)
             continue
-        if r.get("kind") in KIND_TU_DONG and not trong_gio:
-            continue   # để pending, lượt sau trong khung giờ mới gửi
         try:
             if _cho_len_web(kho, r, bay_gio):
                 continue
             zalo, ten, vai = _nguoi_nhan(kho, r)
             if not zalo:
                 _ket(kho, r, "dead", bay_gio, loi="người nhận không có Zalo")
+                continue
+            if r.get("kind") in KIND_TU_DONG and _nguoi_that_dang_noi(kho, zalo, bay_gio):
+                kho._patch(f"reminders?id=eq.{_q(rid)}", {"next_retry_at": _iso(bay_gio + timedelta(minutes=HOAN_NGUOI_THAT_PHUT))})
                 continue
             xh = xung_ho_cua(zalo) if xung_ho_cua else "unknown"
             xh, ten_tro_ly = (xh if isinstance(xh, tuple) else (xh, None))

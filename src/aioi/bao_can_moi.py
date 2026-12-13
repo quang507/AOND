@@ -25,7 +25,8 @@ from typing import Any, Callable
 
 from .xung_ho import goi_toi
 from . import cau_mau
-from .mua import SITE_URL, _LOAI_MUA_SANG_DB, _TEN_LOAI, _can_xe_hoi, _q, bo_can_trung_nha, co_tieu_chi
+from .anh_can import _LINK_CAN
+from .mua import SITE_URL, _LOAI_MUA_SANG_DB, _TEN_LOAI, _can_xe_hoi, _q, bo_can_trung_nha, co_tieu_chi, khu_cua, mau_khu_tron
 
 log = logging.getLogger(__name__)
 
@@ -36,7 +37,7 @@ TIN_MOI_CAP_NHAT_GIO = 36
 KHACH_NHAN_TRONG_NGAY = 30
 VAN_GIO = 24
 TRAN_VUOT = 1.15
-TOI_DA_KHACH_MOI_LUOT = 20
+TOI_DA_TIN_MOI_LUOT = 20   # tin ĐÃ GỬI mỗi lượt, không phải khách đã xét — SRS-5.1zzzzzzz560: cắt 20 khách đầu thì khách sau không bao giờ được xét
 SO_KIEU = 4            # số kiểu văn phong tin báo (câu mẫu `bao_can_moi`, `_2`, `_3`, `_4` và bản `_vuot`) — SRS-5.1zzzzzzz188
 DANG_CHAT_PHUT = 30    # SRS-5.1zzzzzzz278: khách nhắn trong 30 phút qua = đang chat — không chen tin báo vào giữa (lượt chat tự gợi căn)
 TOI_DA_ANH = 4         # ảnh đính kèm mỗi tin báo (SRS-5.1zzzzzzz159, chủ dự án 23/10: "3 4 tấm ảnh"; bridge /send cũng chặn ở 4)
@@ -58,17 +59,18 @@ def nhu_cau_tu_ho_so(pref: dict[str, Any] | None) -> SimpleNamespace:
 
 
 def cac_bo_nhu_cau(kho: Any, lst: str) -> dict[str, list[dict]]:
-    """buyer_id → `preferences` từng bộ nhu cầu còn tìm (`buyer_needs`, bộ đang nói trước). Lỗi đọc → rỗng (về `buyers.preferences`)."""
+    """buyer_id → `preferences` từng bộ nhu cầu CÒN tìm (`buyer_needs`, bộ đang nói trước); khách thôi tìm mọi bộ → [] (SRS-5.1zzzzzzz560: bản trước
+    không có khoá nên rơi về `buyers.preferences` cũ, vẫn báo). Không có dòng nào / lỗi đọc → không có khoá."""
     try:
-        rows = kho._get(f"buyer_needs?buyer_id=in.({lst})&dang_tim=eq.true&select=buyer_id,preferences"
+        rows = kho._get(f"buyer_needs?buyer_id=in.({lst})&select=buyer_id,preferences,dang_tim"
                         f"&order=dang_noi.desc,updated_at.desc")
     except Exception as e:  # noqa: BLE001
         log.warning("bao_can_moi: đọc buyer_needs lỗi: %s", e)
         return {}
     ra: dict[str, list[dict]] = {}
     for r in rows or []:
-        if r.get("buyer_id") and r.get("preferences"):
-            ra.setdefault(r["buyer_id"], []).append(r["preferences"])
+        if r.get("buyer_id"):
+            ra.setdefault(r["buyer_id"], []).extend([r["preferences"]] if r.get("dang_tim") and r.get("preferences") else [])
     return ra
 
 
@@ -97,8 +99,10 @@ def vi_sao_hop(c: dict, lead: Any = None, kieu: int = 0) -> str:
     f = getattr(lead, "fields", {}) or {}
     g = lambda k: str(getattr(lead, k, None) or f.get(k) or "").strip()   # noqa: E731
     phan: list[str] = []
-    if g("khu_vuc"):
-        phan.append(f"đúng khu {g('khu_vuc')}")
+    khu = khu_cua(lead)
+    if khu:   # khách tìm nhiều khu: chỉ nêu khu căn này trúng (SRS-5.1zzzzzzz560)
+        noi = " | ".join(str(c.get(k) or "") for k in ("district", "ward", "street"))
+        phan.append("đúng khu " + ", ".join([k for k in khu if re.search(mau_khu_tron([k]), noi, re.I)] or khu))
     ten_loai = _TEN_LOAI.get(_LOAI_MUA_SANG_DB.get(g("loai_bds").lower(), ""))
     if ten_loai:
         phan.append(f"đúng loại {ten_loai}")
@@ -163,19 +167,22 @@ def _iso(t: datetime) -> str:
 def chay_mot_luot(kho: Any, gui: Callable[[str, str, str | None, dict, list[str]], bool], xung_ho_cua: Callable[[str], str] | None = None,
                   bay_gio: datetime | None = None) -> list[dict]:
     """Một lượt quét. `gui(zalo_id, tin, ten, can, anh)` gửi thật (chữ rồi tới ảnh `anh`) và trả True nếu bridge nhận; hụt thì lượt sau thử lại. Trả danh sách đã báo."""
+    from .engine import SO_TU_VAN, _la_id_thu
     bay_gio = bay_gio or datetime.now(timezone.utc)
     if not (getattr(kho, "is_configured", False) and trong_khung_gio(bay_gio)):
         return []
     moi = kho._get("listings?status=eq.dang_ban"
                    f"&created_at=gte.{_q(_iso(bay_gio - timedelta(days=TIN_MOI_TAO_NGAY)))}"
-                   f"&updated_at=gte.{_q(_iso(bay_gio - timedelta(hours=TIN_MOI_CAP_NHAT_GIO)))}&select=id&limit=50")
+                   f"&updated_at=gte.{_q(_iso(bay_gio - timedelta(hours=TIN_MOI_CAP_NHAT_GIO)))}"
+                   "&select=id,sellers!listings_seller_id_fkey(zalo_user_id)&limit=50")
     ids = [r["id"] for r in moi if r.get("id")]
+    chu = {r["id"]: (r.get("sellers") or {}).get("zalo_user_id") for r in moi if r.get("id")}   # không báo khách căn chính khách rao (SRS-560)
     if not ids:
         return []
     hoi = kho._get(f"conversations?buyer_id=not.is.null&needs_human=eq.false&human_hold=eq.false"
                    f"&last_message_at=gte.{_q(_iso(bay_gio - timedelta(days=KHACH_NHAN_TRONG_NGAY)))}"
                    f"&last_message_at=lt.{_q(_iso(bay_gio - timedelta(minutes=DANG_CHAT_PHUT)))}"
-                   f"&select=id,buyer_id&limit=200")
+                   f"&select=id,buyer_id&order=last_message_at.desc&limit=200")
     bids = list(dict.fromkeys(r["buyer_id"] for r in hoi if r.get("buyer_id")))
     if not bids:
         return []
@@ -189,19 +196,22 @@ def chay_mot_luot(kho: Any, gui: Callable[[str, str, str | None, dict, list[str]
     bo_theo_khach = cac_bo_nhu_cau(kho, lst)
     moc_van = bay_gio - timedelta(hours=VAN_GIO)
     ra: list[dict] = []
-    for k in khach[:TOI_DA_KHACH_MOI_LUOT]:
-        bid = k["id"]
-        if k.get("bao_can_moi") is False:
-            continue   # SRS-5.1zzzzzzz175: khách đã bảo đừng báo căn nữa
+    hut = 0
+    for k in khach:
+        if max(len(ra), hut) >= TOI_DA_TIN_MOI_LUOT:
+            break
+        bid, zalo = k["id"], k["zalo_user_id"]
+        if k.get("bao_can_moi") is False or _la_id_thu(zalo):
+            continue   # SRS-5.1zzzzzzz175: khách đã bảo đừng báo căn nữa; ID thử không có người nhận (SRS-5.1zzzzzzz560)
         mine = [r for r in da_bao if r.get("buyer_id") == bid]
         if any(_den_luc(r.get("created_at")) > moc_van for r in mine):
             continue   # van 24 giờ: một khách một tin báo căn mỗi ngày
         da = ({r.get("listing_id") for r in mine} | {r.get("listing_id") for r in che if r.get("buyer_id") == bid}
-              | da_gioi_thieu.get(bid, set()))
+              | da_gioi_thieu.get(bid, set()) | {i for i, z in chu.items() if z == zalo})
         # SRS-5.1zzzzzzz286: một khách nhiều bộ nhu cầu (mua ở, đầu tư, tìm giùm con) — xét từng bộ, bộ đang nói trước; bộ đầu tiên có căn
         # khớp thì báo (vẫn ≤ 1 tin / khách / 24 giờ). Khách chưa có dòng `buyer_needs` → `preferences` như trước.
         can, lead = [], None
-        cac_bo = bo_theo_khach.get(bid) or [k.get("preferences")]
+        cac_bo = bo_theo_khach.get(bid, [k.get("preferences")])
         for pref in cac_bo:
             lead = nhu_cau_tu_ho_so(pref)
             if not co_tieu_chi(lead):
@@ -216,6 +226,9 @@ def chay_mot_luot(kho: Any, gui: Callable[[str, str, str | None, dict, list[str]
                 break
         if not can:
             continue
+        tt = getattr(kho, "trang_thai_zalo", None)
+        if tt is not None and tt(zalo)[0] == SO_TU_VAN:
+            continue   # SRS-5.1zzzzzzz560: số tư vấn đã tắt có chủ đích — khách chỉ kết bạn số đó thì tin không tới, thử lại mỗi vòng là vô ích
         c = can[0]
         xh = xung_ho_cua(k["zalo_user_id"]) if xung_ho_cua else "unknown"   # str, hoặc (cách xưng, tên trợ lý) — SRS-5.1zzzzzzz214
         xh, ten = (xh if isinstance(xh, tuple) else (xh, None))
@@ -234,6 +247,7 @@ def chay_mot_luot(kho: Any, gui: Callable[[str, str, str | None, dict, list[str]
         except Exception as e:  # noqa: BLE001
             log.warning("bao_can_moi: gửi hụt (%s)", type(e).__name__)
         if not ok:
+            hut += 1
             if giu and giu[0].get("id"):
                 try:
                     kho._request("DELETE", f"reminders?id=eq.{giu[0]['id']}")
@@ -243,9 +257,6 @@ def chay_mot_luot(kho: Any, gui: Callable[[str, str, str | None, dict, list[str]
         ra.append({"buyer_id": bid, "listing_id": c["id"], "code": c.get("code"), "vuot": c.get("_vuot_ngan_sach")})
         da_bao.append({"buyer_id": bid, "listing_id": c["id"], "created_at": _iso(bay_gio)})
     return ra
-
-
-_LINK_CAN = re.compile(r"/nha-dat/([A-Za-z0-9]+)")
 
 
 def can_da_gioi_thieu(kho: Any, hoi: list[dict], bay_gio: datetime) -> dict[str, set[str]]:
