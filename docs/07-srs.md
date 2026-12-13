@@ -843,6 +843,14 @@ lịch sử git hay `07-srs-luu-tru.md`. Muốn thêm một quyết định cứ
 
 Nhật ký sửa: chỉ giữ 10 mục mới nhất ở đây (mới nhất ở đầu, mỗi mục ≤ ~5 dòng); mục cũ hơn ở `docs/07-srs-luu-tru.md` — mã giữ nguyên, tìm bằng `grep -n "<mã> " docs/07*.md`. Bản đầy đủ của SRS-299…308 trước khi rút gọn (30/10): `git show 5c7d5ea:docs/07-srs.md`.
 
+### SRS-5.1zzzzzzz567 · Bớt bắt bot viết lại oan (13/12/2026)
+
+- Log 146 từ khi gỡ lưới "mình" (26/11): 6 / 38 lượt phải viết lại, mỗi lần thêm 5–14 giây; dồn vào lượt bản tin (3 / 5).
+- **Lưới phí:** "lệ phí trước bạ 0,5%" trong câu đáp thuế từng bị coi là phí dịch vụ sai vai → bỏ câu thuế / trước bạ / công chứng trước khi so.
+- **Lưới nhận xét giá:** AI soát được biết chủ đã nói gì về bớt giá; chủ nói "còn bớt lộc" thì tin ghi lại không còn bị bắt. Chủ chưa nói mà tin hứa bớt thì vẫn bắt.
+- **Tiêu đề thiếu giá:** "9 tỷ 2" = 9,2 tỷ. Thiếu thật thì code nối giá vào tiêu đề.
+- Lượt chỉ lệch tiêu đề / nhận xét giá: code tự nối giá, tự bỏ câu khen giá trong mô tả; không gọt sạch được mới gọi lại model. Các lưới khác giữ nguyên.
+
 ### SRS-5.1zzzzzzz566 · Gọt prompt và gỡ code cũ (13/12/2026)
 
 - **Khách đổi phía (mua ↔ bán)** đọc lại bằng vòng công cụ của phía kia thay form đầy đủ ~68.000 chữ (log 146: 14 / 977 lượt). Tin đầu của khách mua: 113.736 → ~80.800 chữ. Vòng kia
@@ -920,12 +928,3 @@ Nhật ký sửa: chỉ giữ 10 mục mới nhất ở đây (mới nhất ở 
 - Trần nhân vật + giọng hạ 3.000 → 2.200 ký tự (`scripts/do-prompt.py`). `GIONG_NGAN` vẫn là hai đoạn đầu.
 - Nhắn thử thấy "có bán được không, bao lâu bán được" bị đọc thành `tinh_hinh_ban` (đã có ai hỏi chưa) nên bot đáp lạc — nay câu đoán trước để trống `hoi_ve`.
   Gốc: bước ghi cắt mô tả `hoi_ve` ở 160 ký tự, model không thấy nghĩa bốn mã sau — viết lại ngắn, đưa vào `Y_GIU_NGUYEN`.
-
-### SRS-5.1zzzzzzz557 · Phía bán có công cụ tính thuế phí sang tên và vay trả góp (13/12/2026)
-
-- Chủ dự án: "gắn luôn tool tính thuế với vay cho phía bán". Trước đó `tinh_thue_phi`, `tinh_vay_tra_gop` chỉ gắn phía mua.
-- `agent_ban.CONG_CU` thêm hai công cụ (11 → 13), cùng hàm tính với phía mua (`thue_phi`, `tai_chinh`). Không truyền giá thì lấy giá căn đang nói
-  (`dinh_gia.gia_can_dang_noi`, tách từ `tinh_phi_moi_gioi_tool`); căn cho thuê thì báo không có thuế sang tên / vay mua, không lấy tiền thuê để tính.
-- Nhắn thử bằng ID thử thấy hai chỗ chặn công cụ, đã sửa: câu hỏi vay bị đọc thành câu pháp lý (bot nói "chưa có trong tài liệu"); khối pháp lý có
-  tỷ lệ nên model tự nhân thay vì gọi công cụ — nay dặn gọi `tinh_thue_phi` khi khách đã nêu giá (`phap_ly.GOI_TINH_THUE`).
-- Lãi suất, tỷ lệ vay vẫn là số tượng trưng trong `tai_chinh.py`, chờ chủ dự án thay.

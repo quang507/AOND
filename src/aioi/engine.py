@@ -1515,6 +1515,46 @@ def _tieu_de_sai_don_vi(reply: str) -> bool:
     return re.search(r"\d\s*[x×*]\s*\d+(?:[.,]\d+)?\s*m\s*[²2]", tieu_de) is not None
 
 
+def _ty_thap_phan(x: str | None) -> str:
+    """Cách nói giá lẻ → số thập phân để so số: "9 tỷ 2" → "9.2 tỷ", "9 tỷ rưỡi" → "9.5 tỷ", "9 tỷ 250" → "9.25 tỷ" (SRS-5.1zzzzzzz567)."""
+    x = re.sub(r"(?i)(?<![\d.,])(\d+)\s*(?:tỷ|tỉ)\s*rưỡi", r"\1.5 tỷ", str(x or ""))
+    return re.sub(r"(?i)(?<![\d.,])(\d+)\s*(?:tỷ|tỉ)\s*(\d{1,3})(?![\d.,]|\s*(?:m|pn|phòng|lầu|tầng|trệt|wc|x)|\s*[²×])",
+                  lambda m: f"{m[1]}.{m[2].rstrip('0') or '0'} tỷ", x)
+
+
+def _them_gia_tieu_de(reply: str, prop: "Property") -> str | None:
+    """Tiêu đề chỉ thiếu GIÁ và không có con số tiền nào khác → code nối giá vào cuối tiêu đề, khỏi gọi lại model (SRS-5.1zzzzzzz567).
+    Tiêu đề có giá khác, dài quá, hay ô giá là cả câu → None (viết lại như cũ)."""
+    gia, tieu_de = str(prop.fields.get("gia") or "").strip(), _dong_tieu_de(reply)
+    if not tieu_de.strip() or not re.fullmatch(r"(?i)\d+(?:[.,]\d+)?\s*(?:tỷ|tỉ|triệu)(?:\s*/\s*(?:tháng|m²|m2))?", gia) or re.search(
+            r"(?i)\d\s*(?:tỷ|tỉ|triệu|tr\b)", tieu_de):
+        return None
+    truoc, sau = reply.split("📋", 1)
+    moi = truoc + "📋" + sau.replace(tieu_de, f"{tieu_de.rstrip(' .·')} · {gia}", 1)
+    return None if _tieu_de_thieu(moi, prop) else moi
+
+
+def _bo_cau_binh_gia(reply: str, cum: list[str]) -> str | None:
+    """Bỏ đúng CÂU có nhận xét mức giá khỏi đoạn mô tả bản tin, khỏi gọi lại model (SRS-5.1zzzzzzz567). Chỉ bỏ chữ của chính bot. Cụm nằm ở tiêu
+    đề, gạch đầu dòng, câu mời chốt, hay bỏ xong mô tả còn dưới hai câu → None (viết lại như cũ)."""
+    tieu_de = _dong_tieu_de(reply)
+    truoc, sau = reply.split("📋", 1) if "📋" in reply else ("", "")
+    doan = re.split(r"(\n\s*\n)", sau)
+    con = {_gon(c) for c in cum}
+    for i, d in enumerate(doan):
+        if not d.strip() or d.lstrip().startswith("-") or tieu_de.strip() in d or "zalo" in d.lower() or "?" in d.strip()[-1:]:
+            continue
+        cau = re.split(r"(?<=[.!?…])\s+", d.strip())
+        giu = [c for c in cau if not any(x in _gon(c) for x in con)]
+        if len(giu) == len(cau):
+            continue
+        if len(giu) < 2:
+            return None
+        doan[i] = " ".join(giu)
+    moi = "".join(doan)
+    return truoc + "📋" + moi if moi != sau and not any(x in _gon(moi) for x in con) else None
+
+
 def _tieu_de_thieu(reply: str, prop: "Property") -> list[str]:
     """Ý bắt buộc mà dòng tiêu đề bản tin (dòng có chữ đầu tiên sau dòng 📋) không có — hiện kiểm GIÁ: con số của ô giá phải có trong
     tiêu đề (SRS-5.1zzzzzzz86). Không có 📋 hay căn chưa có giá → []. Không đọc ý: chỉ so số."""
@@ -1522,8 +1562,8 @@ def _tieu_de_thieu(reply: str, prop: "Property") -> list[str]:
         return []
     tieu_de = _dong_tieu_de(reply)
     gia = prop.fields["gia"]
-    so_gia = _so_trong(gia)
-    thieu = [f"giá ({gia})"] if so_gia and not (so_gia & _so_trong(tieu_de)) else []
+    so_gia = _so_trong(_ty_thap_phan(gia))
+    thieu = [f"giá ({gia})"] if so_gia and not (so_gia & _so_trong(_ty_thap_phan(tieu_de))) else []
     # SRS-5.1zzzzzzz218 (bắn thử 27/10: tiêu đề Nguyễn Trãi 28 từ dù AD_FORMAT "15–25 từ" — chưa lưới nào đếm): đếm chữ, bỏ icon.
     # SRS-5.1zzzzzzz302: số thập phân ("34,5m²", "12,5 tỷ") là MỘT từ như `wc -w` của ban-thu — trước đây tách dấu phẩy thành hai, tiêu đề
     # 24 từ đếm ra 26–27 nên gọi lại model ở hầu hết bản tin (thử quota CLI 30/10: Sonnet 3/3 bản tin bị gọi lại).
@@ -1673,7 +1713,11 @@ def _phi_lech_vai(loi: str, role: SellerRole, thue: bool) -> str | None:
     """Con số phí (%) trong lời bot phía bán phải khớp `muc_phi` theo vai (SRS-5.1zzzzzzz227, ban-thu-srd 27/10: vai CHƯA rõ mà bot viết
     "Phí bên em với chủ nhà là 1% giá chốt" — model gộp câu mẫu "1% nếu là chủ nhà, 0.5% nếu là môi giới" thành một mức đoán vai).
     Trả mức đúng để dặn model, None khi khớp / không nói phí bằng %. Tin thuê: nêu % mà không nêu mức theo tháng là sai (SRS-5.1zzzzzzz559)."""
-    if "phí" not in (loi or "").lower():
+    # SRS-5.1zzzzzzz567: câu nói thuế / lệ phí trước bạ ("lệ phí trước bạ 0,5%") không phải phí dịch vụ — trước đây bắt oan mọi câu đáp thuế.
+    loi = re.sub(r"(?i)trước bạ[^\d.!?\n]{0,30}\d+(?:[.,]\d+)?\s?%", "", loi or "")
+    loi = "\n".join(c for c in re.split(r"(?<=[.!?…])\s+|\n", loi or "")
+                    if not re.search(r"(?i)thuế|trước bạ|công chứng", c) or re.search(r"(?i)bên em|môi giới|gửi bán|dịch vụ", c))
+    if "phí" not in loi.lower():
         return None
     noi = {m.group(1).replace(",", ".") for m in _PHI_PHAN_TRAM_RE.finditer(loi)}
     if not noi:
@@ -1994,7 +2038,10 @@ def _binh_gia_trong_tin(eng, conv, reply: str) -> list[str] | None:
     tin = reply.split("📋", 1)[1] if "📋" in reply else reply
     try:
         with _do(conv, "soat_binh_gia"):
-            data = eng._provider.extract(SOAT_BINH_GIA_SYSTEM, [Message("user", tin[:4000])], soat_binh_gia_schema())
+            # SRS-5.1zzzzzzz567: kèm điều chủ đã nói — "còn bớt lộc" chủ tự nói mà tin ghi lại từng bị bắt oan.
+            bot_gia = conv.prop.fields.get("thuong_luong") or "chưa nói gì"
+            data = eng._provider.extract(SOAT_BINH_GIA_SYSTEM, [Message("user", f"CHỦ NHÀ NÓI VỀ BỚT GIÁ: {bot_gia}\n\nBẢN TIN:\n{tin[:4000]}")],
+                                         soat_binh_gia_schema())
     except Exception as e:   # noqa: BLE001 — soát là lưới phụ, model hỏng thì lượt vẫn đi
         log.warning("Soát bình luận giá lỗi: %s", type(e).__name__)
         return None
@@ -2012,6 +2059,7 @@ def _soat_binh_luan_gia(eng, conv, reply, nc) -> list[str]:
     if not _la_ban_tin(reply):
         return []
     cum = _binh_gia_trong_tin(eng, conv, reply) or []
+    nc["cum_gia"] = cum
     return (["Bản tin vừa viết nhận xét mức giá (" + ", ".join(f"\"{c}\"" for c in cum) + ") — bỏ hẳn các câu đó khỏi bản tin: chỉ nêu "
              "đúng con số giá chủ đưa (và chủ cho thương lượng nếu chủ đã nói), không khen / chê giá, không hứa người mua được bớt."]
             if cum else [])
@@ -3786,6 +3834,13 @@ class Engine:
         ly_do = [x for _, x in lech]
         if mem:
             log.warning("Lời bot lệch luật giọng / lặp (%d, chế độ gọn — không gọi lại): %s", len(mem), " | ".join(x[:40] for x in mem))
+        if lech and all(t in ("tieu_de", "binh_luan_gia") for t, _ in lech):   # SRS-5.1zzzzzzz567: lệch nhỏ code tự gọt được thì khỏi viết lại
+            gon = _bo_cau_binh_gia(reply, nc["cum_gia"]) if nc.get("cum_gia") else reply
+            if gon and _tieu_de_thieu(gon, conv.prop):
+                gon = _them_gia_tieu_de(gon, conv.prop)
+            if gon:
+                log.warning("Code tự gọt bản tin (%s) — không gọi lại model: %s", ", ".join(t for t, _ in lech), nc.get("cum_gia") or "")
+                reply, ly_do = gon, []
         if ly_do:
             # Đầu mỗi lý do (không lời khách) để truy lưới nào kích — bắn thử 368 chỉ thấy "1 lý do", không biết lý do gì.
             log.warning("Lời bot lệch luật hình thức (%d lý do: %s) — gọi lại model", len(ly_do), " | ".join(x[:40] for x in ly_do))
