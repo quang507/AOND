@@ -1526,7 +1526,7 @@ def _them_gia_tieu_de(reply: str, prop: "Property") -> str | None:
     """Tiêu đề chỉ thiếu GIÁ và không có con số tiền nào khác → code nối giá vào cuối tiêu đề, khỏi gọi lại model (SRS-5.1zzzzzzz567).
     Tiêu đề có giá khác, dài quá, hay ô giá là cả câu → None (viết lại như cũ)."""
     gia, tieu_de = str(prop.fields.get("gia") or "").strip(), _dong_tieu_de(reply)
-    if not tieu_de.strip() or not re.fullmatch(r"(?i)\d+(?:[.,]\d+)?\s*(?:tỷ|tỉ|triệu)(?:\s*/\s*(?:tháng|m²|m2))?", gia) or re.search(
+    if not tieu_de.strip() or "zalo" not in reply.lower() or not re.fullmatch(r"(?i)\d+(?:[.,]\d+)?\s*(?:tỷ|tỉ|triệu)(?:\s*/\s*(?:tháng|m²|m2))?", gia) or re.search(
             r"(?i)\d\s*(?:tỷ|tỉ|triệu|tr\b)", tieu_de):
         return None
     truoc, sau = reply.split("📋", 1)
@@ -1912,7 +1912,7 @@ def _co_the_viet_lai_tin(conv: "Conversation", captured: list[str]) -> bool:
     đổi / thêm ô tin (theo AI bóc tách). Lượt duyệt suông / hỏi phí / tán gẫu không kèm khuôn."""
     if conv.duyet_luot == "dong_y":
         return False
-    return conv.duyet_luot == "khong_dong_y" or bool(conv.y_luot.get("yeu_cau_viet")) or any(not o.startswith("_") for o in captured or [])
+    return conv.duyet_luot == "khong_dong_y" or bool(conv.y_luot.get("yeu_cau_viet") or conv.y_luot.get("xin_xem_tin")) or any(not o.startswith("_") for o in captured or [])
 
 
 def _soat_hua_gui_anh(eng, conv, reply, nc) -> list[str]:
@@ -3349,7 +3349,7 @@ class Engine:
         cum_hoi = conv.prop.cum_hoi(next_field, thieu)   # SRS-5.1zzzzzzz79: các ô hỏi gộp một câu lượt này
         # Khách bảo đăng (SRS-5.1zzzzzzz86): đủ ô tối thiểu thì ra bản nháp 📋 thật ngay, ô còn lại hỏi sau khi duyệt; còn thiếu thì
         # hỏi đúng ô tối thiểu — bản trước prompt hỏi chuyện tự soạn "bài đăng" không 📋, hệ thống không ghi là bản nháp.
-        xin_dang = bool(conv.y_luot.get("xin_dang")) and not conv.listing_proposed
+        xin_dang = bool(conv.y_luot.get("xin_dang") or conv.y_luot.get("xin_xem_tin")) and not conv.listing_proposed
         toi_thieu = conv.prop.thieu_toi_thieu() if xin_dang else []
         if xin_dang:   # SRS-5.1zzzzzzz105: một dòng mỗi lượt khách bảo đăng khi chưa có bản nháp — chỉ tên ô, không lời khách
             log.warning("Xin đăng: thiếu tối thiểu=%s", toi_thieu or "-")
@@ -3438,7 +3438,7 @@ class Engine:
                 conv.assistant.name, conv.prop, conv.vai_phi, project_block, web=web_tin,
                 duyet=conv.duyet_luot, phi_da_bao=bool(conv.prop.fields.get("_phi_da_bao")), yeu_cau_moi=conv.y_luot.get("yeu_cau_viet"),
                 goi=goi_toi_khach(customer_pronoun)[0],
-                viet_lai_tin=_co_the_viet_lai_tin(conv, captured),
+                viet_lai_tin=_co_the_viet_lai_tin(conv, captured), xin_xem=bool(conv.y_luot.get("xin_xem_tin")),
             )
             system += khoi_su_that_can(conv.prop.fields, conv.vai_phi == SellerRole.CHU_NHA)   # SRS-5.1zzzzzzz320; vai một nguồn `vai_phi` (Đợt 4)
             len_web = bool(web_tin and web_tin.get("len_web"))
@@ -3676,7 +3676,7 @@ class Engine:
         # NOT clamped by a token cap (Vietnamese is token-dense; a tight cap hard-cuts mid-word).
         viec = self._ghi_viec(conv, lambda: TrangThaiLuot(
             pha="thu_thap" if not is_listing_post else "trinh_nhap" if trinh_nhap else "sau_nhap", next_field=None if is_listing_post else next_field,
-            khoi=tuple(khoi), hoi_ve=conv.hoi_ve_luot, muon_dang=bool(conv.y_luot.get("xin_dang")), thieu_toi_thieu=bool(toi_thieu),
+            khoi=tuple(khoi), hoi_ve=conv.hoi_ve_luot, muon_dang=bool(conv.y_luot.get("xin_dang") or conv.y_luot.get("xin_xem_tin")), thieu_toi_thieu=bool(toi_thieu),
             da_co_nhap=any(t.role == "assistant" and "📋" in (t.content or "") for t in conv.history), trang_thai=conv.active.status or "",
             duyet=conv.duyet_luot, yeu_cau_viet=bool(conv.y_luot.get("yeu_cau_viet"))), khoi)
         bo = set(viec.bo) if viec is not None else set()   # viec_luot lỗi → giữ mọi khối như trước Đợt 4 (lượt vẫn trả lời)
@@ -3916,7 +3916,8 @@ class Engine:
             kq = y
         elif y == "dong_y" and moc is not None and cho_duyet and any(_trich_dan_khop(trich, c) for c in sau_nhap):
             kq = "dong_y"
-        if kq is None and conv.y_luot.get("xin_dang") and y != "khong_dong_y" and cho_duyet:
+        # SRS-5.1zzzzzzz567: "viết tin cho chị xem" từng nằm chung xin_dang → thành duyệt đăng; xin xem không phải đồng ý.
+        if kq is None and conv.y_luot.get("xin_dang") and not conv.y_luot.get("xin_xem_tin") and y != "khong_dong_y" and cho_duyet:
             kq = "dong_y"
         if kq == "dong_y" and conv.y_luot.get("yeu_cau_viet"):
             kq = "khong_dong_y"
@@ -5867,6 +5868,8 @@ class Engine:
         # Khách bảo đăng tin (SRS-5.1zzzzzzz86): AI đọc theo nghĩa, code kiểm cụm trích có trong tin vừa nhắn.
         if _trich_dan_khop(plan.get("xin_dang"), cuoi):
             conv.y_luot["xin_dang"] = str(plan["xin_dang"]).strip()
+        if _trich_dan_khop(plan.get("xin_xem_tin"), cuoi):
+            conv.y_luot["xin_xem_tin"] = str(plan["xin_xem_tin"]).strip()
         # SRS-5.1zzzzzzz218: khách dặn CÁCH VIẾT bản tin — AI đọc theo nghĩa, code giữ cụm nằm nguyên trong tin vừa nhắn.
         yc = plan.get("yeu_cau_viet")
         if isinstance(yc, list):
@@ -5887,7 +5890,7 @@ class Engine:
             # Một dòng mỗi lượt chờ duyệt (SRS-5.1zzzzzzz94): bắn thử 21/10 có hai lượt khách bảo đăng mà không thành duyệt, journal không
             # cho biết hụt ở AI (bỏ trống) hay ở code (cụm trích không khớp). Chỉ ghi tên / cờ, không ghi lời khách.
             log.warning("Duyệt: AI=%s trích_khớp=%s xin_đăng=%s → %s%s", y or "-", _trich_dan_khop(plan.get("duyet_trich_dan"), cuoi),
-                        bool(conv.y_luot.get("xin_dang")), conv.duyet_luot or "-",
+                        "xem" if conv.y_luot.get("xin_xem_tin") else bool(conv.y_luot.get("xin_dang")), conv.duyet_luot or "-",
                         # SRS-5.1zzzzzzz247: cụm trích chỉ in với ID thử (CLAUDE.md §5) — để biết AI trích gì khi không khớp
                         f" (trích: {str(plan.get('duyet_trich_dan') or '')[:80]!r})" if _la_id_thu(conv.user_key) else "")
         if conv.duyet_luot == "dong_y":

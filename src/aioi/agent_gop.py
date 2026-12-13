@@ -105,7 +105,7 @@ BANG_LUAT: list[tuple[str, str]] = [
     ("- TẢ DỰ ÁN", "tra:mo_ta_du_an"),
     ("- XIN GẶP NGƯỜI THẬT", "tra:can_nguoi_that"),
     ("- NGOÀI VÙNG NHẬN TIN", "tra:ngoai_vung,ngoai_vung_trich_dan"),
-    ("- KHÁCH BẢO ĐĂNG", "tra:xin_dang"),
+    ("- KHÁCH BẢO ĐĂNG", "tra:xin_dang,xin_xem_tin"),
     ("- KHÁCH DẶN CÁCH VIẾT BẢN TIN", "tra:yeu_cau_viet"),
     ("- GIÁ TRỊ Ô LÀ CỤM DỮ LIỆU", HE),
     ("- XÁC NHẬN XOÁ", "tra:xac_nhan_xoa,xac_nhan_trich_dan"),

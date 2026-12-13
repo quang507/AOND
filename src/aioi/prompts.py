@@ -1649,6 +1649,7 @@ def build_fee_followup_system(
     yeu_cau_moi: list[str] | None = None,
     goi: str = "anh/chị",
     viet_lai_tin: bool = True,
+    xin_xem: bool = False,
 ) -> str:
     """Step 2: customer has seen the draft — react to their feedback, then talk fee (§V).
 
@@ -1691,6 +1692,9 @@ def build_fee_followup_system(
     # (engine biết qua bóc tách) thì nói thẳng trường hợp — model khỏi tự xếp lời khách vào mục nào rồi kể việc xếp đó ra.
     vua_sua = ("\n- KHÁCH VỪA ĐỔI / THÊM THÔNG TIN CĂN (DỮ LIỆU BĐS bên dưới đã có điều đó). Lượt này làm theo mục CHỈNH SỬA "
                "THẬT SỰ: rao lại bản tin cập nhật có điều khách vừa đưa." if viet_lai_tin and duyet != "khong_dong_y" and not yeu_cau_moi else "")
+    if xin_xem and duyet != "khong_dong_y" and not yeu_cau_moi:   # SRS-5.1zzzzzzz567
+        vua_sua = ("\n- KHÁCH MUỐN XEM BẢN TIN (chưa bảo đăng): lượt này gửi trọn bản tin theo đúng bố cục tin rao bên dưới, mở bằng dòng riêng "
+                   f"\"📋 Bản tin của {goi}:\", rồi hỏi một câu đã ưng chưa. Chưa nói là đã đăng, chưa nhắc phí.")
     # SRS-5.1zzzzzzz368: khuôn bản tin (AD_FORMAT, ~5k ký tự, sau ranh giới cache) chỉ đi kèm lượt có thể phải rao lại bản tin
     # (`viet_lai_tin`, engine quyết theo ý khách lượt này) — lượt duyệt / hỏi phí / chuyện khác không cần.
     khoi_viet = f"KHI RAO LẠI BẢN TIN ĐÃ SỬA:\n{AD_FORMAT}\n" if viet_lai_tin else ""
@@ -2649,9 +2653,9 @@ QUY TẮC:
   RÕ, điền luôn dù khách không nói tên tỉnh ("Trần Phú, Nha Trang" → "Khánh Hòa"; "Ngô Quyền, Hải Phòng" →
   "Hải Phòng"; Đà Lạt → "Lâm Đồng"; Phú Quốc → "Kiên Giang"). Chỉ có tên đường (trùng ở nhiều tỉnh) hay chưa rõ nơi nào → bỏ
   trống, KHÔNG đoán. Có điền thì ngoai_vung_trich_dan = NGUYÊN VĂN cụm địa danh khách nói.
-- KHÁCH BẢO ĐĂNG: xin_dang = NGUYÊN VĂN cụm khách bảo đăng tin / lên tin / xin xem bản tin hoàn chỉnh
-  (vd "ok em đăng đi", "đăng giúp anh", "soạn tin cho chị xem", "em rao lại xem" khi CHƯA có bản nháp). Chỉ hỏi phí, hỏi
-  link web, hay đang kể thông tin căn → bỏ trống. Bản nháp ĐÃ gửi mà khách chỉ xin xem lại / rao lại (không bảo đăng) → bỏ trống.
+- KHÁCH BẢO ĐĂNG: xin_dang = NGUYÊN VĂN cụm khách bảo ĐĂNG / lên tin ("ok em đăng đi", "đăng giúp anh"). Khách chỉ xin XEM / nhờ soạn /
+  rao lại bản tin, chưa bảo đăng ("viết tin cho chị xem", "em rao lại xem") → xin_xem_tin = nguyên văn cụm đó, xin_dang trống. Chỉ hỏi phí,
+  hỏi link web, hay đang kể thông tin căn → bỏ trống cả hai.
 - KHÁCH DẶN CÁCH VIẾT BẢN TIN: yeu_cau_viet = danh sách cụm NGUYÊN VĂN trong tin khách vừa nhắn dặn bot
   viết / sửa bản tin THẾ NÀO — không phải dữ liệu căn: nhấn mạnh hay bớt ý nào ("mặt tiền 5m xứng đáng để nói", "đừng đem lên tiêu đề"),
   không lặp ("bàn giao tức thì nói 2 lần"), thêm / bớt icon ("cho dùm anh 2-3 cái hình tượng"), ngắn / dài hơn, đổi giọng, đổi tiêu đề.
@@ -2963,8 +2967,9 @@ def operations_schema() -> dict[str, Any]:
                            "tin (TP.HCM, Bình Dương, Bà Rịa – Vũng Tàu, Long An, Tây Ninh, Đồng Nai). Trong vùng hoặc chưa rõ thì bỏ "
                            "trống."},
             "ngoai_vung_trich_dan": {"type": "string", "description": "Nguyên văn cụm địa danh khách nói (bắt buộc khi có ngoai_vung)."},
-            "xin_dang": {"type": "string", "description": "Nguyên văn cụm khách bảo đăng tin / xin xem bản tin hoàn chỉnh. Không có thì "
-                         "bỏ trống."},
+            "xin_dang": {"type": "string", "description": "Nguyên văn cụm khách bảo ĐĂNG / lên tin. Không có thì bỏ trống."},
+            "xin_xem_tin": {"type": "string", "description": "Nguyên văn cụm khách xin XEM / nhờ soạn / rao lại bản tin mà chưa bảo đăng "
+                            "(\"viết tin cho chị xem\"). Không có thì bỏ trống."},
             "yeu_cau_viet": {"type": "array", "items": {"type": "string"},
                              "description": "Cụm NGUYÊN VĂN khách dặn CÁCH VIẾT / SỬA bản tin (nhấn ý nào, bớt gì, icon, không lặp, "
                              "ngắn hơn, đổi tiêu đề) — không phải dữ liệu căn, không phải đính chính số liệu. Không dặn thì []."},

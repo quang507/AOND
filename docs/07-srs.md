@@ -850,6 +850,8 @@ Nhật ký sửa: chỉ giữ 10 mục mới nhất ở đây (mới nhất ở 
 - **Lưới nhận xét giá:** AI soát được biết chủ đã nói gì về bớt giá; chủ nói "còn bớt lộc" thì tin ghi lại không còn bị bắt. Chủ chưa nói mà tin hứa bớt thì vẫn bắt.
 - **Tiêu đề thiếu giá:** "9 tỷ 2" = 9,2 tỷ. Thiếu thật thì code nối giá vào tiêu đề.
 - Lượt chỉ lệch tiêu đề / nhận xét giá: code tự nối giá, tự bỏ câu khen giá trong mô tả; không gọt sạch được mới gọi lại model. Các lưới khác giữ nguyên.
+- **Xin xem không phải duyệt:** "viết tin cho chị xem" từng nằm chung ô `xin_dang` nên bị tính là đồng ý đăng, và lượt đó không có khuôn tin rao. Tách ô `xin_xem_tin`:
+  gửi trọn bản tin đúng khuôn, hỏi đã ưng chưa, không ghi duyệt.
 
 ### SRS-5.1zzzzzzz566 · Gọt prompt và gỡ code cũ (13/12/2026)
 
