@@ -1,18 +1,19 @@
 "use client";
 // Máy tính lãi vay (FR-119, chốt OPEN-19 phương án b — port từ NhaDat-Radar).
-// Trả góp đều (annuity). Nhận ?price=<vnd> từ trang chi tiết tin.
+// SRS-5.1zzzzzzz562: dư nợ giảm dần, cùng số mặc định và cách tính với bot (lib/vay.ts). Nhận ?price=<vnd> từ trang chi tiết tin.
 import { Suspense, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { zaloLink } from "@/lib/format";
+import { LAI_THAM_KHAO, tinhVay, VAY_MAC_DINH } from "@/lib/vay";
 
 const VND = new Intl.NumberFormat("vi-VN");
 const money = (v: number) => (Number.isFinite(v) ? VND.format(Math.round(v)) + " ₫" : "-");
 
 const TIPS: [string, string][] = [
-  ["Tỷ lệ vay an toàn", "Ngân hàng thường cho vay tối đa 70–80% giá trị nhà; khoản trả hàng tháng không nên vượt 40% thu nhập."],
-  ["Lãi suất ưu đãi", "Nhiều ngân hàng ưu đãi 1–2 năm đầu rồi thả nổi - tính theo lãi thả nổi để không bị động."],
+  ["Tỷ lệ vay an toàn", "Ngân hàng thường cho vay tối đa khoảng 70% giá trị nhà, nên chuẩn bị sẵn ít nhất 30%; khoản trả hàng tháng không nên vượt 40% thu nhập."],
+  ["Lãi suất ưu đãi", `Lãi tham khảo ${LAI_THAM_KHAO}. Nhiều ngân hàng ưu đãi 1–2 năm đầu rồi thả nổi - tính theo lãi thả nổi để không bị động.`],
   ["Trả trước hạn", "Hỏi rõ phí trả nợ trước hạn, thường 1–3% số tiền trả trước trong các năm đầu."],
-  ["So sánh nhiều ngân hàng", "Chênh 0.5%/năm trên khoản vay 2 tỷ trong 20 năm là hàng trăm triệu - so ít nhất 3 ngân hàng."],
+  ["So sánh nhiều ngân hàng", "Chênh 0.5%/năm trên khoản vay 2 tỷ trong 20 năm là khoảng 100 triệu tiền lãi - so ít nhất 3 ngân hàng."],
 ];
 
 function clampNum(v: string | null, fallback: number, min: number, max: number) {
@@ -23,28 +24,18 @@ function clampNum(v: string | null, fallback: number, min: number, max: number) 
 function Calc() {
   const q = useSearchParams();
   const [price, setPrice] = useState(() => clampNum(q.get("price"), 3_000_000_000, 100_000_000, 1e12));
-  const [downPct, setDownPct] = useState(30);
-  const [rate, setRate] = useState(9.5);
-  const [years, setYears] = useState(20);
+  const [downPct, setDownPct] = useState(VAY_MAC_DINH.traTruocPt);
+  const [rate, setRate] = useState(VAY_MAC_DINH.laiNam);
+  const [years, setYears] = useState(VAY_MAC_DINH.soNam);
 
   const r = useMemo(() => {
-    const loan = Math.max(0, price * (1 - downPct / 100));
-    const n = years * 12;
-    const i = rate / 100 / 12;
-    const monthly = i > 0 ? (loan * i) / (1 - Math.pow(1 + i, -n)) : loan / Math.max(1, n);
-    const total = monthly * n;
-    const balances: number[] = [];
-    let bal = loan;
-    for (let m = 1; m <= n; m++) {
-      bal = bal * (1 + i) - monthly;
-      if (m % 12 === 0) balances.push(Math.max(0, bal));
-    }
-    return { loan, monthly, total, interest: total - loan, balances, down: price - loan };
+    const v = tinhVay(price, downPct, years, rate);
+    return { ...v, balances: Array.from({ length: years }, (_, k) => v.duNo((k + 1) * 12)) };
   }, [price, downPct, rate, years]);
 
   const W = 560, H = 190, PAD = 8;
-  const pts = [r.loan, ...r.balances];
-  const maxY = Math.max(r.loan, 1);
+  const pts = [r.vay, ...r.balances];
+  const maxY = Math.max(r.vay, 1);
   const path = pts
     .map((v, i) => {
       const x = PAD + (i / Math.max(1, pts.length - 1)) * (W - PAD * 2);
@@ -62,8 +53,8 @@ function Calc() {
     <div className="mx-auto max-w-5xl px-4 py-10">
       <h1 className="text-3xl font-extrabold [text-wrap:balance]">Tính lãi vay mua nhà</h1>
       <p className="mt-2 max-w-xl text-mute">
-        Xem trước mỗi tháng trả bao nhiêu rồi hãy quyết. Kết quả tính theo kiểu
-        trả góp đều mà ngân hàng Việt Nam hay dùng - chỉ để tham khảo.
+        Xem trước mỗi tháng trả bao nhiêu rồi hãy quyết. Tính theo dư nợ giảm dần:
+        gốc chia đều các tháng, lãi tính trên số nợ còn lại - chỉ để tham khảo.
       </p>
 
       <div className="mt-8 grid items-start gap-5 lg:grid-cols-[360px_1fr]">
@@ -76,13 +67,14 @@ function Calc() {
           </label>
           <label className="mt-3 block">
             <span className="mb-1 block text-xs font-semibold text-mute">
-              Trả trước {downPct}% ({money(r.down)})
+              Trả trước {downPct}% ({money(r.traTruoc)})
             </span>
             <input className="w-full accent-[#e60023]" type="range" min={10} max={90} step={5} value={downPct} onChange={num(setDownPct)} />
           </label>
           <label className="mt-3 block">
             <span className="mb-1 block text-xs font-semibold text-mute">Lãi suất (%/năm)</span>
             <input className={inp} type="number" min={0} max={30} step={0.1} value={rate} onChange={num(setRate)} />
+            <span className="text-xs text-mute">Tham khảo {LAI_THAM_KHAO}</span>
           </label>
           <label className="mt-3 block">
             <span className="mb-1 block text-xs font-semibold text-mute">Vay trong {years} năm</span>
@@ -93,27 +85,30 @@ function Calc() {
         <div className="space-y-5">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="rounded-king border-2 border-brand/30 bg-white p-5">
-              <p className="text-xs font-semibold text-mute">Mỗi tháng trả</p>
-              <p className="text-2xl font-extrabold text-brand tabular-nums">{money(r.monthly)}</p>
+              <p className="text-xs font-semibold text-mute">Tháng đầu trả</p>
+              <p className="text-2xl font-extrabold text-brand tabular-nums">{money(r.thangDau)}</p>
+              <p className="mt-1 text-xs leading-5 text-mute tabular-nums">
+                Gốc {money(r.goc)} + lãi {money(r.laiDau)}, rồi giảm dần còn {money(r.thangCuoi)} ở tháng cuối
+              </p>
             </div>
             <div className="rounded-lg border border-line bg-white p-5">
               <p className="text-xs font-semibold text-mute">Số tiền vay</p>
-              <p className="text-2xl font-extrabold tabular-nums">{money(r.loan)}</p>
+              <p className="text-2xl font-extrabold tabular-nums">{money(r.vay)}</p>
             </div>
             <div className="rounded-lg border border-line bg-white p-5">
               <p className="text-xs font-semibold text-mute">Tổng lãi phải trả</p>
-              <p className="text-2xl font-extrabold tabular-nums">{money(r.interest)}</p>
+              <p className="text-2xl font-extrabold tabular-nums">{money(r.tongLai)}</p>
             </div>
             <div className="rounded-lg border border-line bg-white p-5">
               <p className="text-xs font-semibold text-mute">Tổng gốc + lãi</p>
-              <p className="text-2xl font-extrabold tabular-nums">{money(r.total)}</p>
+              <p className="text-2xl font-extrabold tabular-nums">{money(r.vay + r.tongLai)}</p>
             </div>
           </div>
 
           <div className="rounded-king border border-line bg-white p-5">
             <h3 className="font-bold">Dư nợ giảm dần theo năm</h3>
             <p className="mb-3 text-xs text-mute">
-              Khoản vay {money(r.loan)} về 0 sau {years} năm.
+              Khoản vay {money(r.vay)} về 0 sau {years} năm.
             </p>
             <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full">
               <path d={`${path} L${W - PAD},${H - PAD} L${PAD},${H - PAD} Z`} fill="#e60023" opacity={0.08} />
@@ -145,7 +140,8 @@ function Calc() {
           ))}
         </div>
         <p className="mt-4 text-xs text-mute/70">
-          Kết quả chỉ mang tính tham khảo, không phải đề nghị cho vay.
+          Cách tính: gốc mỗi tháng = số tiền vay chia số tháng; lãi mỗi tháng = dư nợ còn lại × lãi năm ÷ 12, giả định lãi không đổi suốt kỳ
+          vay. Số điền sẵn chỉ để bắt đầu, anh chị sửa theo ngân hàng của mình. Kết quả chỉ mang tính tham khảo, không phải đề nghị cho vay.
         </p>
       </section>
     </div>

@@ -21,11 +21,6 @@ export const WARD_CENTROIDS: Record<string, [number, number]> = {
   "Phường 15": [10.7534, 106.6559],
 };
 
-// Danh sách phường Quận 5 — MỘT nguồn (FR-171 j). Trước đây bốn bản lệch nhau
-// (trang chủ 14, /quan-ly 15, form admin 16, bản đồ 15); 15 phường là đúng
-// địa giới cũ đang dùng ở đây (INS-12), và là 15 phường có toạ độ.
-export const WARDS: string[] = Object.keys(WARD_CENTROIDS);
-
 // Băm chuỗi thành số 32-bit định trước — dùng cho jitter bản đồ.
 export function hashSeed(seed: string): number {
   let h = 0;
