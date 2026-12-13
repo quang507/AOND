@@ -5,6 +5,7 @@ import { FEATURED_TAGS, KHU_LE, tagChinhCuaKhu } from "@/lib/tags";
 import KhuTrangChu from "@/components/KhuTrangChu";
 import FeedDoc from "@/components/FeedDoc";
 import { CARD_COLS, supabase, type ListingCard as CardRow, TRANG_THAI_HIEN } from "@/lib/supabase";
+import { nemLoi } from "@/lib/doc-db";
 import { coverFullByCode } from "@/lib/photos";
 
 export const revalidate = 10800; // 3 giờ
@@ -42,12 +43,13 @@ const VONG_HOI = [
 const SO_TIN_FEED = 30;
 
 async function tinFeed(): Promise<{ tin: CardRow[]; anh: Record<string, string> }> {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("tin_cong_khai")
     .select(CARD_COLS)
     .in("status", TRANG_THAI_HIEN)
     .order("created_at", { ascending: false })
     .limit(60);
+  nemLoi(error, "feed trang chủ"); // SRS-5.1zzzzzzz562
   const rows = (data ?? []) as CardRow[];
   const anh = await coverFullByCode(rows.map((r) => r.code));
   const coAnh = rows.filter((r) => r.code && anh[r.code]);
@@ -171,7 +173,7 @@ export default async function Home() {
           <div className="grid content-start gap-8">
             {[
               { href: "/tinh-lai-vay", Icon: IconCalc, t: "Tính lãi vay mua nhà", d: "Mỗi tháng trả bao nhiêu, xem trước dòng tiền rồi hãy quyết." },
-              { href: "/thong-ke", Icon: IconChart, t: "Giá theo phường", d: "Phường nào đang rao đắt nhất, tính từ tin thật trong kho." },
+              { href: "/thong-ke", Icon: IconChart, t: "Giá theo quận, phường", d: "Khu nào đang rao đắt nhất, tính từ tin thật trong kho." },
               { href: "/thue-hay-mua", Icon: IconCalc, t: "Thuê hay mua", d: "Cùng số tiền mỗi tháng, sau mười năm đường nào dư hơn." },
               { href: "/cam-nang", Icon: IconShield, t: "Cẩm nang mua bán nhà", d: "Kiểm tra pháp lý trước khi cọc, mua nhà hẻm, thuế phí sang tên." },
               { href: "/gan", Icon: IconSearch, t: "Nhà gần địa danh", d: "Nhà đang bán quanh bệnh viện, chợ, trường, trung tâm thương mại." },

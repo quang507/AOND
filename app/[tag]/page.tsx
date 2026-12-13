@@ -5,7 +5,7 @@ import ListingCard from "@/components/ListingCard";
 import TagTaiThem from "@/components/TagTaiThem";
 import { coverByCode } from "@/lib/photos";
 import type { ListingCard as CardRow } from "@/lib/supabase";
-import { layTinTag, MOI_TRANG_TAG } from "@/lib/tin-tag";
+import { giaDtTag, layTinTag, MOI_TRANG_TAG } from "@/lib/tin-tag";
 import { formatPrice, zaloLink } from "@/lib/format";
 import { GIOI_THIEU, soLieuKhu, trieu, type SoLieuKhu } from "@/lib/khu";
 import { khuBySlug, relatedTags, tagBySlug, tagCuChuyen, type KhuInfo, type TagDef } from "@/lib/tags";
@@ -26,7 +26,7 @@ export function generateStaticParams() {
 
 // Đoạn mô tả 80–120 từ (IA §4.4) — sinh từ keyword + số liệu kho, không bịa
 // giá; khi kho rỗng thì nói thẳng là chưa có và mời hỏi Zalo (IA-P1).
-function moTa(t: TagDef, rows: CardRow[], total: number): string {
+function moTa(t: TagDef, rows: Pick<CardRow, "price_vnd" | "area_m2">[], total: number): string {
   const kw = t.keyword;
   const thue = t.filter.deal === "cho_thue";
   const gia = rows.map((r) => r.price_vnd).filter((v): v is number => !!v && v > 0);
@@ -106,6 +106,7 @@ export default async function Page({ params }: { params: Promise<{ tag: string }
   }
 
   const { rows, total } = await layTinTag(t.slug);
+  const caTag = total > rows.length ? await giaDtTag(t.slug) : rows;
   const khu = khuBySlug(t.parts.area);
   const so = khu ? await soLieuKhu(khu, t.filter.deal) : null;
   const covers = await coverByCode(rows.map((l) => l.code));
@@ -130,7 +131,7 @@ export default async function Page({ params }: { params: Promise<{ tag: string }
       <div className="mx-auto max-w-6xl px-4 pb-12">
         <div className="-mt-10 rounded-king bg-white p-5 shadow-[0_18px_40px_rgba(13,37,61,0.14)]">
           {khu && so && <GioiThieuKhu khu={khu} so={so} thue={t.filter.deal === "cho_thue"} />}
-          <p className={`leading-7 text-navy ${khu && so ? "mt-5 border-t border-line pt-5" : ""}`}>{moTa(t, rows, total)}</p>
+          <p className={`leading-7 text-navy ${khu && so ? "mt-5 border-t border-line pt-5" : ""}`}>{moTa(t, caTag, total)}</p>
         </div>
 
         {rows.length > 0 ? (

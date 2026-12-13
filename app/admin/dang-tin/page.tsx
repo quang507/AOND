@@ -12,6 +12,7 @@
 // họ, và một cột NULL bao giờ cũng an toàn hơn một cột lỡ tay.
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { docHet } from "@/lib/doc-db";
 import { supabase } from "@/lib/supabase";
 import { TYPE_LABEL } from "@/lib/format";
 import { PHUONG_MOI } from "@/bot/supabase/functions/_shared/extraction/ds-phuong";
@@ -103,10 +104,11 @@ export default function Page() {
         .from("admins").select("email").eq("email", user.email ?? "").maybeSingle();
       if (!a) return setRole("chan");
       setRole("admin");
-      const { data: ds } = await supabase
+      // SRS-5.1zzzzzzz562: đọc hết theo trang, quá 1.000 người bán vẫn đủ trong ô chọn.
+      setNguoiBan(await docHet<Ng>((tu, den) => supabase
         .from("seller_ranks").select("id, name, seller_type, active_count, rank")
-        .order("active_count", { ascending: false });
-      setNguoiBan((ds ?? []) as Ng[]);
+        .order("active_count", { ascending: false }).order("id").range(tu, den), "người bán")
+        .catch((e: Error) => { console.error(e); return []; }));
     });
   }, []);
 

@@ -18,7 +18,7 @@ export function formatPrice(priceVnd: number | null, priceRaw: string | null): s
     if (ty >= 1) {
       return `${ty.toLocaleString("vi-VN", { maximumFractionDigits: 2 })} tỷ`;
     }
-    return `${Math.round(priceVnd / 1_000_000)} triệu`;
+    return `${(priceVnd / 1_000_000).toLocaleString("vi-VN", { maximumFractionDigits: 2 })} triệu`; // SRS-5.1zzzzzzz562: 3,5 triệu không thành "4 triệu"
   }
   return priceRaw?.trim() || "Thương lượng";
 }

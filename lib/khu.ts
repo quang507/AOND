@@ -5,6 +5,7 @@
 //   Dưới 3 tin thì không tính giá (một hai căn không nói lên gì).
 // Thay khối "Radar" trang chủ cũ ghi số bịa ("340+ căn" Quận 7 khi cả kho ~240 tin).
 import { unstable_cache } from "next/cache";
+import { docHet } from "@/lib/doc-db";
 import { supabase, TRANG_THAI_HIEN } from "@/lib/supabase";
 import { KHU_LE, type KhuInfo } from "@/lib/tags";
 
@@ -89,17 +90,15 @@ type Dong = {
 };
 
 const docTin = unstable_cache(
-  async (deal: "ban" | "cho_thue", districts: string[]): Promise<Dong[]> => {
-    const { data } = await supabase
-      .from("tin_cong_khai")
-      .select("district, ward, property_type, access_type, price_vnd, area_m2")
-      .eq("deal", deal)
-      .in("status", TRANG_THAI_HIEN)
-      .in("district", districts)
-      .gt("price_vnd", 0)
-      .limit(5000);
-    return (data ?? []) as Dong[];
-  },
+  // SRS-5.1zzzzzzz562: đọc theo trang — `.limit(5000)` cũ vẫn bị PostgREST cắt ở 1.000 dòng.
+  (deal: "ban" | "cho_thue", districts: string[]) => docHet<Dong>((tu, den) => supabase
+    .from("tin_cong_khai")
+    .select("district, ward, property_type, access_type, price_vnd, area_m2")
+    .eq("deal", deal)
+    .in("status", TRANG_THAI_HIEN)
+    .in("district", districts)
+    .gt("price_vnd", 0)
+    .order("id").range(tu, den), "số liệu khu"),
   ["so-lieu-khu-v1"],
   { revalidate: 3600 },
 );
@@ -140,15 +139,15 @@ export async function soLieuKhu(k: KhuInfo, deal: "ban" | "cho_thue"): Promise<S
 /** Số tin BÁN đang lên kệ của từng khu lẻ (một query cho cả trang chủ). */
 export const demTinTheoKhu = unstable_cache(
   async (): Promise<Record<string, number>> => {
-    const { data } = await supabase
+    const rows = await docHet<{ district: string | null }>((tu, den) => supabase
       .from("tin_cong_khai")
       .select("district")
       .eq("deal", "ban")
       .in("status", TRANG_THAI_HIEN)
       .gt("price_vnd", 0)
-      .limit(10000);
+      .order("id").range(tu, den), "số tin theo khu");
     const out: Record<string, number> = {};
-    for (const r of (data ?? []) as { district: string | null }[]) {
+    for (const r of rows) {
       const k = KHU_LE.find((x) => x.districts.includes(r.district ?? ""));
       if (k) out[k.slug] = (out[k.slug] ?? 0) + 1;
     }

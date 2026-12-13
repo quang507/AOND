@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { docHet } from "@/lib/doc-db";
 import { supabase, TRANG_THAI_HIEN } from "@/lib/supabase";
 import { TAG_DEFS } from "@/lib/tags";
 import { SITE_URL } from "@/lib/format";
@@ -37,26 +38,27 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     changeFrequency: "daily",
     priority: 0.7,
   }));
-  const [{ data }, { data: duAn }] = await Promise.all([
-    supabase
+  // SRS-5.1zzzzzzz562: đọc hết theo trang — bản cũ dừng ở 1.000 tin và 500 / 2.361 dự án.
+  const [dsTin, duAn] = await Promise.all([
+    docHet<{ code: string; updated_at: string | null }>((tu, den) => supabase
       .from("tin_cong_khai")
       .select("code, updated_at")
       .in("status", TRANG_THAI_HIEN)
       .not("code", "is", null)
-      .order("updated_at", { ascending: false })
-      .limit(5000),
+      .order("id").range(tu, den), "sitemap tin"),
     // FR-117: trang dự án. `/ds/{token}` CỐ Ý không vào sitemap (noindex, IA-11).
-    supabase.from("projects").select("slug, updated_at").not("slug", "is", null).limit(500),
+    docHet<{ slug: string; updated_at: string | null }>((tu, den) => supabase
+      .from("projects").select("slug, updated_at").not("slug", "is", null).order("id").range(tu, den), "sitemap dự án"),
   ]);
-  const tin: MetadataRoute.Sitemap = (data ?? []).map((l) => ({
-    url: `${SITE_URL}/nha-dat/${encodeURIComponent(l.code as string)}`,
-    lastModified: l.updated_at ? new Date(l.updated_at as string) : now,
+  const tin: MetadataRoute.Sitemap = dsTin.map((l) => ({
+    url: `${SITE_URL}/nha-dat/${encodeURIComponent(l.code)}`,
+    lastModified: l.updated_at ? new Date(l.updated_at) : now,
     changeFrequency: "weekly",
     priority: 0.6,
   }));
-  const da: MetadataRoute.Sitemap = (duAn ?? []).map((p) => ({
-    url: `${SITE_URL}/du-an/${encodeURIComponent(p.slug as string)}`,
-    lastModified: p.updated_at ? new Date(p.updated_at as string) : now,
+  const da: MetadataRoute.Sitemap = duAn.map((p) => ({
+    url: `${SITE_URL}/du-an/${encodeURIComponent(p.slug)}`,
+    lastModified: p.updated_at ? new Date(p.updated_at) : now,
     changeFrequency: "weekly",
     priority: 0.7,
   }));

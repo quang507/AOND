@@ -8,6 +8,7 @@
 // Xếp theo tên thì "1.jpg, 10.jpg, 2.jpg" ra 1, 10, 2, và ảnh bìa phụ thuộc
 // người đặt tên file. Ảnh bìa lấy thẳng cờ `is_cover` do DB giữ tất định.
 import { unstable_cache } from "next/cache";
+import { nemLoi } from "@/lib/doc-db";
 import { supabase } from "@/lib/supabase";
 
 // Hai trang /mua-ban và /cho-thue đọc searchParams nên Next dựng chúng LẠI TỪ
@@ -30,11 +31,12 @@ async function _coverByCode(
 ): Promise<Record<string, string>> {
   const list = [...new Set(codes.filter(Boolean) as string[])];
   if (!list.length) return {};
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("listing_photos_v")
     .select("code, url_480")
     .in("code", list)
     .eq("is_cover", true);
+  nemLoi(error, "ảnh bìa"); // SRS-5.1zzzzzzz562
   // OPEN-38 (SRS-5.1zzzzzzz241): lưới thẻ dùng bản nhỏ 480px; ảnh cũ chưa có bản nhỏ thì view trả ảnh gốc.
   const cover: Record<string, string> = {};
   for (const r of data ?? []) {
@@ -55,11 +57,12 @@ async function _coverFullByCode(
 ): Promise<Record<string, string>> {
   const list = [...new Set(codes.filter(Boolean) as string[])];
   if (!list.length) return {};
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("listing_photos_v")
     .select("code, url")
     .in("code", list)
     .eq("is_cover", true);
+  nemLoi(error, "ảnh bìa"); // SRS-5.1zzzzzzz562
   const cover: Record<string, string> = {};
   for (const r of data ?? []) {
     if (!cover[r.code as string]) cover[r.code as string] = r.url as string;
@@ -77,7 +80,7 @@ export const photosOfCode = unstable_cache(
 async function _photosOfCode(code: string, limit = 12): Promise<string[]> {
   // Cùng lý do với getListing ở app/nha-dat/[code]: mã đi thẳng vào chuỗi .or().
   if (!/^[A-Za-z0-9-]{1,40}$/.test(code)) return [];
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("listing_photos_v")
     .select("url, sort_order, created_at, media_id")
     .or(`code.ilike.${code},legacy_code.ilike.${code}`)
@@ -85,5 +88,6 @@ async function _photosOfCode(code: string, limit = 12): Promise<string[]> {
     .order("created_at")
     .order("media_id")
     .limit(limit);
+  nemLoi(error, "ảnh tin");
   return (data ?? []).map((r) => r.url as string);
 }

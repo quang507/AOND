@@ -123,9 +123,9 @@ export default function Page() {
   const moHoiThoai = async (h: HoiThoai) => {
     setChon(h);
     const { data, error } = await supabase.from("messages")
-      .select("id, sender, body, seq, created_at, ghi_chu_test").eq("conversation_id", h.id).order("seq").limit(500);
+      .select("id, sender, body, seq, created_at, ghi_chu_test").eq("conversation_id", h.id).order("seq", { ascending: false }).limit(500); // SRS-5.1zzzzzzz562: 500 tin MỚI nhất, không phải 500 tin đầu
     if (error) setLoi(error.message);
-    setTin((data ?? []) as Tin[]);
+    setTin(((data ?? []) as Tin[]).reverse());
   };
 
   const ten = (h: HoiThoai) => h.sellers?.name ?? h.buyers?.name ?? (h.seller_id ? "Chủ nhà" : "Khách");

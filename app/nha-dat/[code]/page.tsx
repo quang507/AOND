@@ -9,6 +9,7 @@ import TrackView from "@/components/TrackView";
 import { NutHoiCan, ThanhHoiCan } from "@/components/NutHoiCan";
 import WardMap from "@/components/WardMap";
 import { CARD_COLS, supabase, type Listing, type ListingCard as CardRow, type MapRow, TRANG_THAI_HIEN } from "@/lib/supabase";
+import { nemLoi } from "@/lib/doc-db";
 import { coverByCode, photosOfCode } from "@/lib/photos";
 import { IconArea, IconBed, IconHouse, IconPin } from "@/components/icons";
 import { ACCESS_LABEL, formatArea, formatDims, formatPrice, formatPricePerM2, FURNISH_LABEL, placeholderImg, PLANNING_LABEL, sanitizeDescription, SITE_URL, TYPE_LABEL, oTheoLoai } from "@/lib/format";
@@ -53,12 +54,13 @@ const getListing = cache(async (code: string): Promise<Listing | null> => {
   // ngữ pháp và `%` `_` là wildcard: `/nha-dat/%25` là "mọi tin", `/nha-dat/x,status.eq.an`
   // là ghép thêm điều kiện. Mã tin chỉ có [A-Za-z0-9-]; thứ khác trả 404 ngay.
   if (!/^[A-Za-z0-9-]{1,40}$/.test(code)) return null;
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("tin_cong_khai")
     .select(DETAIL_COLS)
     .or(`code.ilike.${code},legacy_code.ilike.${code}`)
     .limit(1)
     .maybeSingle();
+  nemLoi(error, "tin"); // SRS-5.1zzzzzzz562: DB lỗi thì 500 (ISR giữ bản cũ), không cache thành 404
   return (data as unknown as Listing) ?? null;
 });
 
@@ -68,7 +70,7 @@ const getListing = cache(async (code: string): Promise<Listing | null> => {
 // còn ≥ 3 tin khác — ít hơn thì "trung bình" là con số bịa.
 const giaPhuong = unstable_cache(
   async (ward: string, deal: string) => {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("tin_cong_khai")
       .select("id, price_per_m2_vnd")
       .eq("ward", ward)
@@ -76,6 +78,7 @@ const giaPhuong = unstable_cache(
       .in("status", TRANG_THAI_HIEN)
       .gt("price_per_m2_vnd", 0)
       .limit(500);
+    nemLoi(error, "giá phường");
     return (data ?? []) as { id: string; price_per_m2_vnd: number }[];
   },
   ["gia-phuong"],
@@ -151,7 +154,7 @@ function jsonLd(listing: Listing, photos: string[], desc: string) {
       "@type": "Offer",
       price: listing.price_vnd,
       priceCurrency: "VND",
-      availability: "https://schema.org/InStock",
+      availability: `https://schema.org/${listing.status === "da_chot" ? "SoldOut" : "InStock"}`, // SRS-5.1zzzzzzz562
       ...(listing.deal === "cho_thue" ? { priceSpecification: { "@type": "UnitPriceSpecification", price: listing.price_vnd, priceCurrency: "VND", unitText: "tháng" } } : {}),
     };
   }
@@ -188,12 +191,13 @@ export default async function Page({
     // FR-117: tin thuộc dự án → link sang trang dự án (1 truy vấn nhỏ, chỉ khi có project_id)
     listing.project_id
       ? supabase.from("projects").select("slug, name").eq("id", listing.project_id).maybeSingle()
-      : Promise.resolve({ data: null }),
+      : Promise.resolve({ data: null, error: null }),
     // OPEN-59: tin cùng căn ở loại giao dịch kia (bán ↔ cho thuê), chỉ khi tin đó đang hiện trên web
     listing.cung_can_id
       ? supabase.from("tin_cong_khai").select("code, deal, price_vnd, price_raw").eq("id", listing.cung_can_id).in("status", TRANG_THAI_HIEN).maybeSingle()
-      : Promise.resolve({ data: null }),
+      : Promise.resolve({ data: null, error: null }),
   ]);
+  for (const r of [factsRes, relatedRes, duAnRes, capRes]) nemLoi(r.error, "trang tin");
   const cungCan = (capRes.data ?? null) as { code: string; deal: string; price_vnd: number | null; price_raw: string | null } | null;
   const facts = dongXacMinh((factsRes.data as { boc_tach?: unknown } | null)?.boc_tach);
   const soSanh = soSanhGia(listing, mauGia);
@@ -492,7 +496,8 @@ export default async function Page({
             </p>
             {/* SRS-5.1zzzzzzz457: nút Zalo xanh Zalo (trước đỏ thương hiệu, lẫn với nút chính khác); bấm thì chép sẵn mã căn */}
             {listing.code && <NutHoiCan code={listing.code} />}
-            {listing.price_vnd && listing.price_vnd > 0 && (
+            {/* SRS-5.1zzzzzzz562: tin thuê thì price_vnd là tiền thuê tháng, không có khoản vay mua nhà để tính */}
+            {listing.deal === "ban" && listing.price_vnd && listing.price_vnd > 0 && (
               <Link
                 href={`/tinh-lai-vay?price=${listing.price_vnd}`}
                 className="mt-3 block rounded-md border border-line py-3 text-center text-sm font-bold transition hover:border-brand hover:text-brand"

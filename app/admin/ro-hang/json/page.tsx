@@ -8,6 +8,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { docHet } from "@/lib/doc-db";
 import { supabase } from "@/lib/supabase";
 import { TYPE_LABEL } from "@/lib/format";
 import BocTachNhom, { NHAN_NHOM, type Nhom } from "@/components/admin/BocTachNhom";
@@ -49,13 +50,13 @@ export default function Page() {
         .from("admins").select("email").eq("email", user.email ?? "").maybeSingle();
       if (!a) return setRole("user");
       setRole("admin");
-      const { data, error } = await supabase
-        .from("boc_tach_v")
-        .select("id, code, legacy_code, status, deal, property_type, location_raw, ward, district, price_raw, gap, created_at, nhom")
-        .order("created_at", { ascending: false })
-        .limit(2000);
-      if (error) setLoi(error.message);
-      setRows((data ?? []) as unknown as Tin[]);
+      // SRS-5.1zzzzzzz562: đọc theo trang, `.limit(2000)` cũ dừng ở 1.000 dòng.
+      try {
+        setRows(await docHet<Tin>((tu, den) => supabase
+          .from("boc_tach_v")
+          .select("id, code, legacy_code, status, deal, property_type, location_raw, ward, district, price_raw, gap, created_at, nhom")
+          .order("created_at", { ascending: false }).order("id").range(tu, den), "bóc tách"));
+      } catch (e) { setLoi((e as Error).message); }
     });
   }, []);
 

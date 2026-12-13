@@ -3,6 +3,7 @@ import { cache } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import ListingCard from "@/components/ListingCard";
+import { nemLoi } from "@/lib/doc-db";
 import { coverByCode } from "@/lib/photos";
 import { CARD_COLS, supabase, type ListingCard as CardRow, TRANG_THAI_HIEN } from "@/lib/supabase";
 import { formatPrice, placeholderImg, sanitizeDescription, SITE_URL, zaloLink } from "@/lib/format";
@@ -44,11 +45,12 @@ export async function generateStaticParams() {
 }
 
 const getProject = cache(async (slug: string): Promise<DuAn | null> => {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("projects")
     .select("id, name, slug, developer, district, ward, province, location_raw, legal_status, status_text, handover, handover_date, description, price_min, price_max, is_partner, unit_types, amenities, images, specs, thong_tin")
     .eq("slug", slug)
     .maybeSingle();
+  nemLoi(error, "dự án"); // SRS-5.1zzzzzzz562: DB lỗi không cache thành 404
   return (data as DuAn) ?? null;
 });
 
@@ -155,13 +157,14 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
   const p = await getProject(decodeURIComponent(raw));
   if (!p) notFound();
 
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("tin_cong_khai")
     .select(`${CARD_COLS}, unit_code`)
     .eq("project_id", p.id)
     .in("status", TRANG_THAI_HIEN) // FR-139: chỉ tin đang lên kệ
     .order("unit_code", { ascending: true, nullsFirst: false })
     .limit(60);
+  nemLoi(error, "tin dự án");
   const tin = (data ?? []) as unknown as TinDuAn[];
   const covers = await coverByCode(tin.map((l) => l.code));
   const anh = anhDuAn(p.images);
