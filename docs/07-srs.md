@@ -849,6 +849,7 @@ Nhật ký sửa: chỉ giữ 10 mục mới nhất ở đây (mới nhất ở 
   `listing_media` — web đọc `tin_cong_khai` / `listing_photos_v`; `dang_tin_web` thêm `p_deal`; `nhung_tick` lấy tin chưa nhúng trước (660 / 1.204 tin bị sót).
 - Web: lỗi đọc DB thì ném, không cache kết quả rỗng (`lib/doc-db.ts`); đọc quá 1.000 dòng; ô tìm và `/quan-ly` dùng tên phường mới; "từ 5 tỷ đến 8 tỷ", "3tr5";
   `/thong-ke` cả kho, tách nhà / căn hộ / đất; số vay một nguồn `lib/vay.ts` khớp `tai_chinh.py`. Áp DB TRƯỚC web.
+- `vercel.json`: bước bỏ qua dựng so với lần dựng thành công gần nhất (bản cũ so commit cuối — đẩy nhiều commit mà commit cuối chỉ có docs là web không lên).
 - Kiểm: thử trong giao dịch huỷ (anon thấy ảnh, người lạ đọc 0 tin, admin đủ); `tsc`, `next build` đạt.
 
 ### SRS-5.1zzzzzzz561 · Hạ tầng: cổng lõi 8795, cache người bán, gửi đúp, tải link, ảnh lúc nhường sân (13/12/2026)
