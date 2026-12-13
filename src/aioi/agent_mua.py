@@ -36,7 +36,7 @@ HUONG_DAN_DOC = (
 HUONG_DAN_GHI_VIEC = (
     "- hen_xem / hoi_chu_nha / luu_so_dien_thoai (GHI thật) khi khối EM VỪA GHI LƯỢT NÀY CHƯA có việc đó: khách đề nghị giờ / ngày đi xem một căn đã rõ → hen_xem "
     "NGAY; khách hỏi điều về căn mà dòng của căn KHÔNG có câu trả lời (sổ, nội thất, bớt giá, vào ở khi nào…) → hoi_chu_nha NGAY với câu viết "
-    "rõ theo ý khách, CHỈ phần dòng căn chưa có (phần đã có — vd sổ hồng — thì trả lời luôn, không chuyển chủ nhà) — khách hỏi tức là muốn biết, KHÔNG hỏi lại khách \"có muốn em hỏi chủ nhà không\" (bắn thử 29/10; bản 06/11 lỡ xoá câu này); khách để lại số điện thoại "
+    "rõ theo ý khách, CHỈ phần dòng căn chưa có (phần đã có — vd sổ hồng — thì trả lời luôn, không chuyển chủ nhà) — khách hỏi tức là muốn biết, KHÔNG hỏi lại khách \"có muốn em hỏi chủ nhà không\" ; khách để lại số điện thoại "
     "để nhờ tư vấn / gọi lại → luu_so_dien_thoai NGAY. Căn chưa rõ là căn nào hoặc khách chưa "
     "nói giờ thì KHÔNG gọi — hỏi lại khách.\n"
     "Chỉ nói đã ghi / đã chuyển chủ nhà khi khối EM VỪA GHI LƯỢT NÀY có việc đó HOẶC kết quả hen_xem / hoi_chu_nha / luu_so_dien_thoai báo ĐÃ GHI (kết quả công cụ "
@@ -246,8 +246,9 @@ HUONG_DAN_GHI = (
 
 
 def cong_cu_ghi() -> list[dict[str, Any]]:
-    from .prompts import operations_schema_mua
+    from .prompts import operations_schema_mua, ta_trich_dan
     p = operations_schema_mua()["properties"]
+    y = {k: copy.deepcopy(v) for k, v in p.items() if k not in ("buyer_lead", "mua")}
     return [
         {"name": "ghi_nhu_cau",
          "description": "Ghi ô nhu cầu tìm mua / thuê khách nói ở bộ nhu cầu đang nói (" + str(p["buyer_lead"].get("description") or "")
@@ -263,8 +264,8 @@ def cong_cu_ghi() -> list[dict[str, Any]]:
          "input_schema": {"type": "object", "properties": copy.deepcopy(p["mua"]["properties"])}},
         {"name": "ghi_y_khach",
          "description": "Ý khách lượt này ngoài nhu cầu / việc căn: ý định (user_intent), hỏi về, pháp lý, xưng hô, xin người thật, lời xã "
-                        "giao, đã đủ thông tin căn, chấm sao…",
-         "input_schema": {"type": "object", "properties": {k: copy.deepcopy(v) for k, v in p.items() if k not in ("buyer_lead", "mua")}}},
+                        "giao, đã đủ thông tin căn, chấm sao…" + ta_trich_dan(y),
+         "input_schema": {"type": "object", "properties": y}},
     ]
 
 

@@ -19,9 +19,9 @@ AGENT_GOP / AGENT_BOC và agent_boc.py gỡ). Bước 1 lỗi / dự phòng khô
 dự phòng → viết lại như agent_ban với đủ khối dữ liệu.
 
 Người MUA đã rõ vai đi CÙNG vòng (SRS-5.1zzzzzzz380, chủ dự án 03/11 duyệt "Phía mua đi cùng kiểu vòng gộp như phía bán — một đường cho cả hai
-phía, sửa luật một chỗ"): `mo_mua` / `viet_mua` dùng chung `_vong_ghi` / `_tin_buoc_2` / `_vong_viet`; system bước 1 = `prompts.mua_co_dinh`
-+ `prompts.luat_doc_y_mua` (nguyên form mua gọn), công cụ + thân công cụ + báo cáo ở `agent_mua`. Khách mua chuyển sang ý bán → engine đọc
-lại cả lượt bằng form đầy đủ (đường bán) như form gọn; vòng lỗi → form mua gọn (Haiku) + `agent_mua.chay` làm dự phòng."""
+phía, sửa luật một chỗ"): `mo_mua` / `viet_mua` dùng chung `_vong_ghi` / `_tin_buoc_2` / `_vong_viet`; system bước 1 = `prompts.co_dinh_ghi_mua`
++ `prompts.luat_doc_y_mua` (nguyên form mua gọn), công cụ + thân công cụ + báo cáo ở `agent_mua`. Khách đổi phía (mua ↔ bán) → engine
+đọc lại cả lượt bằng vòng của phía kia (SRS-5.1zzzzzzz566); vòng lỗi → form mua gọn (Haiku) + `agent_mua.chay` làm dự phòng."""
 from __future__ import annotations
 
 import copy
@@ -61,8 +61,8 @@ BO = "bo"           # không cần ở đường công cụ (kèm lý do ở BAN
 
 # (đầu khối, nơi đến). Nơi đến: HE · BO · "cc:<công cụ>" · "tra:<khoá>,<khoá>…". Khối không khớp dấu nào → HE (an toàn: không mất luật).
 BANG_LUAT: list[tuple[str, str]] = [
-    ("Bạn là bộ ĐIỀU PHỐI THAO TÁC", HE),
-    ('Các loại "op":', HE),
+    ("Bạn là bộ ĐIỀU PHỐI THAO TÁC", BO),
+    ('Các loại "op":', BO),              # khung form — đường công cụ có BƯỚC 1 và mô tả công cụ (SRS-5.1zzzzzzz566)
     ('- "update":', "cc:ghi_o"),
     ('- "add":', "cc:them_can"),
     ('- "set_status":', "cc:doi_trang_thai"),
@@ -283,7 +283,8 @@ O_THUONG = frozenset({
 # Khoá ý khách giữ mô tả nguyên dù dài: nghĩa nằm ở mô tả, mã enum không tự nói đủ (SRS-493 so_ngang).
 Y_GIU_NGUYEN = frozenset({"so_ngang", "user_intent", "hoi_ngoai_viec", "con_ban", "hen_lai_luc", "tam_dung_den", "hoi_ve",   # giờ hẹn → nhắc lại
                           # SRS-5.1zzzzzzz559: câu đầu bị cắt làm mất nghĩa mã — mô tả đã rút gọn ở nguồn, giữ nguyên
-                          "xung_ho", "phap_ly_trang_thai", "seller_role", "loc_khach", "duyet_ban_nhap", "tinh_trang_nha", "khong_co"})
+                          "xung_ho", "phap_ly_trang_thai", "seller_role", "loc_khach", "duyet_ban_nhap", "tinh_trang_nha", "khong_co",
+                          "duong_vao", "hoan_cong"})
 
 
 def _tra_cong_cu(chia: dict[str, Any]) -> dict[str, Any]:
@@ -297,6 +298,7 @@ def _tra_cong_cu(chia: dict[str, Any]) -> dict[str, Any]:
 def cong_cu(schema: dict[str, Any], chia: dict[str, Any]) -> list[dict[str, Any]]:
     """Công cụ bước 1 (ghi + đọc dữ liệu của khách `DOC_BUOC_1` + tra cứu luật). Ghi: cắt từ schema form; ô tin là MỘT danh sách khoá kèm mô tả nguyên (chỉ ở ghi_o); khoá ý
     khách có luật riêng chỉ giữ câu đầu của mô tả — mô tả NGUYÊN + luật đủ trả qua tra_luat_o, không viết hai lần mỗi lượt."""
+    from .prompts import ta_trich_dan
     tools = _cong_cu_ghi(schema)
     o_tin = schema["properties"]["operations"]["items"]["properties"]["fields"].get("properties") or {}
     ds_o = "; ".join(f"{k}: {v.get('description') or k}" for k, v in o_tin.items() if k in O_THUONG).rstrip(". ")
@@ -313,13 +315,13 @@ def cong_cu(schema: dict[str, Any], chia: dict[str, Any]) -> list[dict[str, Any]
                 if k in props:
                     props[k] = {**{x: y for x, y in props[k].items() if x != "description"}, "description": "Như ở ghi_o."}
         if t["name"] == "ghi_y_khach":
-            t["description"] += " Mô tả khoá kết bằng \"…\" là bản rút — mô tả đủ và luật riêng: tra_luat_o(khoá)."
+            t["description"] += " Mô tả khoá kết bằng \"…\" là bản rút — mô tả đủ và luật riêng: tra_luat_o(khoá)." + ta_trich_dan(props)
             for k, v in props.items():
                 mo = str(v.get("description") or "")
                 if not mo or k in Y_GIU_NGUYEN:
                     continue
-                if k in chia["tra"] or len(mo) > 200 or (k.endswith("_trich_dan") and len(mo) > 90):
-                    v["description"] = _cau_dau(mo, 90 if k.endswith("_trich_dan") else 160)
+                if k in chia["tra"] or len(mo) > 200:
+                    v["description"] = _cau_dau(mo)
         cc = chia["cc"].get(t["name"])
         if cc:
             t["description"] += "\n" + "\n".join(k.strip("\n") for k in cc)
@@ -343,7 +345,8 @@ def cong_cu_viet(chia: dict[str, Any]) -> list[dict[str, Any]]:
 HUONG_DAN_GHI = (
     "\n\n=== BƯỚC 1 — ĐỌC Ý KHÁCH VÀ GHI VÀO HỆ THỐNG (gọi công cụ; CHƯA viết lời gửi khách) ===\n"
     "Lượt này em làm HAI việc cùng lúc: ghi điều khách nói vào hệ thống và trả lời khách. Bước 1: đọc tin khách mới nhất (các tin trước chỉ là "
-    "ngữ cảnh), GỌI CÔNG CỤ cho từng việc ghi — gọi hết trong MỘT lượt; luôn gọi ghi_y_khach (ít nhất user_intent). Ghi một ô / khoá mà "
+    "ngữ cảnh), GỌI CÔNG CỤ cho từng việc ghi — gọi hết trong MỘT lượt; luôn gọi ghi_y_khach (ít nhất user_intent). Tin chỉ nói chuyện tìm "
+    "MUA / THUÊ → gọi mỗi ghi_y_khach với user_intent = \"buy\", hệ thống đọc lại theo phía mua. Ghi một ô / khoá mà "
     "luật chi tiết chưa có trong lời nhắc này (khối LUẬT Ô NẠP SẴN) thì gọi tra_luat_o trước. Cần dữ liệu khách đã gửi / dự án thì gọi công cụ "
     "đọc. Hệ thống áp từng lần ghi qua cổng kiểm rồi trả kết quả: đã ghi gì, bỏ ô nào vì sao, ô còn thiếu và VIỆC LƯỢT NÀY — bước 2 em mới "
     "viết lời gửi khách. Ở bước 1 KHÔNG viết lời gửi khách.\n"
@@ -568,13 +571,13 @@ def mo(engine: Any, conv: Any, du_lieu: str) -> dict[str, Any] | None:
 
 
 def mo_mua(engine: Any, conv: Any, du_lieu: str) -> dict[str, Any] | None:
-    """Bước 1 người MUA (SRS-5.1zzzzzzz380): cùng vòng với người bán. System = phần cố định của prompt mua NGUYÊN VẸN (`prompts.mua_co_dinh`)
+    """Bước 1 người MUA (SRS-5.1zzzzzzz380): cùng vòng với người bán. System = `prompts.co_dinh_ghi_mua`
     + luật đọc ý NGUYÊN form mua gọn (`prompts.luat_doc_y_mua`) + dữ liệu lượt; công cụ ghi `agent_mua.cong_cu_ghi` (thân `agent_mua.chay_ghi`,
     ô nhu cầu qua cổng trích `Engine._loc_nhu_cau`). Trả kế hoạch cùng dạng form mua (engine áp như mọi lượt) và cất cuộc hội thoại vào
     `conv.vong_mua`; None → engine đọc bằng form JSON (Haiku)."""
     from .llm.base import RANH_GIOI_CACHE
-    from .prompts import luat_doc_y_mua, mua_co_dinh, ten_xuong_duoi
-    he = ten_xuong_duoi(mua_co_dinh(conv.assistant.name) + agent_mua.HUONG_DAN_GHI + luat_doc_y_mua() + "\n" + RANH_GIOI_CACHE + du_lieu,
+    from .prompts import co_dinh_ghi_mua, luat_doc_y_mua, ten_xuong_duoi
+    he = ten_xuong_duoi(co_dinh_ghi_mua(conv.assistant.name) + agent_mua.HUONG_DAN_GHI + luat_doc_y_mua() + "\n" + RANH_GIOI_CACHE + du_lieu,
                         conv.assistant.name)
     tin: list[dict] = [{"role": m.role, "content": m.content} for m in conv.messages()]
     plan: dict[str, Any] = {"operations": []}

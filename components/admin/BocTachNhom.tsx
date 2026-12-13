@@ -1,11 +1,9 @@
 "use client";
 // FR-187 (09/09/2026): JSON bóc tách CHIA NHÓM của MỘT tin — đọc từ view
 // `boc_tach_v` (hàm `boc_tach_nhom` trong DB gộp cột listings + fact + ảnh +
-// điểm, bỏ mọi trường null). Dùng ở /admin/ro-hang (mở từng dòng) và
-// /admin/ro-hang/json. Tải/chép là TỪNG TIN, không phải cả rổ.
+// điểm, bỏ mọi trường null). Dùng ở /admin/ro-hang/json. Tải/chép là TỪNG TIN, không phải cả rổ.
 
-import { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase";
+import { useState } from "react";
 
 export type Nhom = Record<string, unknown>;
 
@@ -47,23 +45,6 @@ export function taiJsonTin(ma: string | null, nhom: Nhom) {
   a.download = `${ma ?? "tin"}.json`;
   a.click();
   URL.revokeObjectURL(url);
-}
-
-/** Đọc JSON nhóm của một tin từ `boc_tach_v`. */
-export function useBocTach(listingId: string | null) {
-  const [nhom, setNhom] = useState<Nhom | null>(null);
-  const [loi, setLoi] = useState<string | null>(null);
-  useEffect(() => {
-    if (!listingId) return;
-    let song = true;
-    supabase.from("boc_tach_v").select("nhom").eq("id", listingId).maybeSingle().then(({ data, error }) => {
-      if (!song) return;
-      if (error) setLoi(error.message);
-      else setNhom((data?.nhom as Nhom) ?? {});
-    });
-    return () => { song = false; };
-  }, [listingId]);
-  return { nhom, loi };
 }
 
 export default function BocTachNhom({ ma, nhom, loi }: { ma: string | null; nhom: Nhom | null; loi?: string | null }) {

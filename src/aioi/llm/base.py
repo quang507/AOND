@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import contextvars
-import os
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Any
@@ -26,30 +25,12 @@ def bo_ranh_gioi(system: str) -> str:
     return system.replace(RANH_GIOI_CACHE, "")
 
 
-# SRS-5.1zzzzzzz234 (chủ dự án 28/10/2026: "thử Sonnet cho tài khoản thử đi"; ảnh bot anh Luận chat bằng sonnet-4-6): model CHAT của MỘT lượt
-# đè model mặc định. Engine đặt cho ID thử (`la_id_thu`) rồi trả lại sau lượt; khách thật vẫn `AIOI_CHAT_MODEL` (hiện Sonnet 5.5, cùng model với ID thử). Bóc tách / đọc ảnh
-# không đổi. Đặt env `AIOI_CHAT_MODEL_THU=tat` để tắt.
-MODEL_CHAT_LUOT: contextvars.ContextVar[str | None] = contextvars.ContextVar("model_chat_luot", default=None)
-
-
-# SRS-5.1zzzzzzz239 (chủ dự án 28/10/2026: "nếu bắn product đổi sang key gemini bắn từ từ"): `AIOI_CHAT_MODEL_THU=gemini` → MỌI lượt gọi model
-# của ID thử (bóc tách, trả lời, đọc ảnh) đi THẲNG Gemini qua `DuPhongProvider`, không chạm Claude; Gemini hỏng thì lượt đó hỏng (không rơi về
-# Claude — bắn thử không được tốn tiền Claude). Khách thật không đổi.
-NGUON_LUOT: contextvars.ContextVar[str | None] = contextvars.ContextVar("nguon_luot", default=None)
-
 # SRS-5.1zzzzzzz483 (chủ dự án 13/11/2026: "tăng tốc lượt bản tin"): bước VIẾT lời người bán (agent_gop.viet) không nghĩ thêm — bước đọc / ghi
 # đã nghĩ và áp xong; đo 13/11 bước viết bản tin ra 1.249 token cho lời 673 token (gần nửa là nghĩ). Provider Claude đọc cờ này.
 KHONG_NGHI_LUOT: contextvars.ContextVar[bool] = contextvars.ContextVar("khong_nghi_luot", default=False)
 # SRS-5.1zzzzzzz554 (audit 25/11 P1-18): đang trong lượt chat chữ (`Engine.handle`) — bóc tách Claude hạn 30 s như lượt chat (ngoài lượt 60 s).
 TRONG_LUOT_CHAT: contextvars.ContextVar[bool] = contextvars.ContextVar("trong_luot_chat", default=False)
-CHI_GEMINI = "gemini"
 
-
-def model_chat_thu() -> str | None:
-    """Model chat RIÊNG cho ID thử: env `AIOI_CHAT_MODEL_THU`; "tat" / rỗng → None (ID thử chat cùng model khách thật). Mặc định "tat" từ
-    SRS-5.1zzzzzzz235 (khách thật đã chuyển Sonnet 5.5 — bắn thử phải đo đúng model khách gặp); muốn so model khác thì đặt env này."""
-    v = os.getenv("AIOI_CHAT_MODEL_THU", "tat").strip()
-    return None if v.lower() in ("", "tat", "off") else v
 
 @dataclass
 class Message:

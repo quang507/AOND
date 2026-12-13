@@ -122,10 +122,6 @@ body {
          hover:border-brand hover:text-brand hover:bg-white
          active:translate-y-px;
 }
-.nut-nhe {
-  @apply border border-transparent bg-transparent text-navy
-         hover:bg-navy/[0.06] active:translate-y-px;
-}
 .nut-nho {
   min-height: 36px;
   padding-inline: 0.9rem;

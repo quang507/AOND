@@ -42,7 +42,8 @@ from .assistants import assign_assistant
 from .dia_danh import bo_dau, chon_phuong_da_goi_ten, phuong_cu_chia, so_phuong_cu
 
 if TYPE_CHECKING:
-    from .engine import Conversation, Listing, Turn, BuyerLead
+    from .engine import Conversation, Listing
+    from .revenue import SellerRole
 
 log = logging.getLogger("aioi.supabase_store")
 
@@ -1540,7 +1541,7 @@ class SupabaseConversationStore(KhoNguoiMua):
         CRITICAL: If the seller or conversation was deleted on CRM (aioinhadat.vercel.app),
         this returns None so the bot immediately resets its session!
         """
-        from .engine import Conversation, Listing, Turn
+        from .engine import Conversation, Listing
 
         if not self.is_configured:
             return self.fallback.load(user_key) if self.fallback else None

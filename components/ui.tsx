@@ -25,10 +25,6 @@ export function Btn({ variant = "secondary", className = "", ...rest }: ButtonHT
   return <button type="button" className={`${BTN_BASE} ${BTN[variant]} ${className}`} {...rest} />;
 }
 
-export function Card({ className = "", children }: { className?: string; children: ReactNode }) {
-  return <section className={`rounded-lg border border-line bg-white ${className}`}>{children}</section>;
-}
-
 export function PageHeader({ title, sub, crumbs, actions }: { title: string; sub?: ReactNode; crumbs?: Array<{ href?: string; label: string }>; actions?: ReactNode }) {
   return (
     <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">

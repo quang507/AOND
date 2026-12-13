@@ -12,7 +12,6 @@ Chạy:  python scripts/nap-mogi.py <mogi.jsonl> <tệp .env có SUPABASE_URL + 
 from __future__ import annotations
 
 import json
-import os
 import re
 import sys
 import urllib.error

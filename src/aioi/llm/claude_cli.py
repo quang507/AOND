@@ -19,7 +19,7 @@ import tempfile
 import time
 from typing import Any, Callable
 
-from .base import MODEL_CHAT_LUOT, LLMProvider, Message, ToolCall, ToolTurn, bo_ranh_gioi
+from .base import LLMProvider, Message, ToolCall, ToolTurn, bo_ranh_gioi
 from .claude import chuan_theo_schema
 
 log = logging.getLogger(__name__)
@@ -123,7 +123,7 @@ class ClaudeCliProvider(LLMProvider):
         return j
 
     def chat(self, system: str, messages: list[Message], max_tokens: int = 256) -> str:
-        j = self._goi(MODEL_CHAT_LUOT.get() or self._chat_model, system, messages)
+        j = self._goi(self._chat_model, system, messages)
         return str(j.get("result") or "").strip()
 
     def extract(self, system: str, messages: list[Message], json_schema: dict[str, Any]) -> dict[str, Any]:
@@ -146,7 +146,7 @@ class ClaudeCliProvider(LLMProvider):
             "goi": {"type": "array", "items": {"type": "object", "properties": {"ten": {"type": "string", "enum": ten}, "vao": {"type": "object"}},
                                                "required": ["ten", "vao"]}},
             "loi": {"type": "string"}}, "required": ["goi", "loi"]}
-        j = self._goi(MODEL_CHAT_LUOT.get() or self._chat_model, system + _huong_dan_cong_cu(tools), _tin_agent(messages), schema)
+        j = self._goi(self._chat_model, system + _huong_dan_cong_cu(tools), _tin_agent(messages), schema)
         kq = j.get("structured_output")
         if not isinstance(kq, dict):
             try:

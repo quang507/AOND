@@ -843,6 +843,15 @@ lịch sử git hay `07-srs-luu-tru.md`. Muốn thêm một quyết định cứ
 
 Nhật ký sửa: chỉ giữ 10 mục mới nhất ở đây (mới nhất ở đầu, mỗi mục ≤ ~5 dòng); mục cũ hơn ở `docs/07-srs-luu-tru.md` — mã giữ nguyên, tìm bằng `grep -n "<mã> " docs/07*.md`. Bản đầy đủ của SRS-299…308 trước khi rút gọn (30/10): `git show 5c7d5ea:docs/07-srs.md`.
 
+### SRS-5.1zzzzzzz566 · Gọt prompt và gỡ code cũ (13/12/2026)
+
+- **Khách đổi phía (mua ↔ bán)** đọc lại bằng vòng công cụ của phía kia thay form đầy đủ ~68.000 chữ (log 146: 14 / 977 lượt). Tin đầu của khách mua: 113.736 → ~80.800 chữ. Vòng kia
+  hỏng hoặc lại đọc ra ý ngược thì mới dùng form đầy đủ.
+- **Prompt:** một bản từ điển tiếng nghề (bỏ bản dài trùng); bước ghi phía mua không mang giọng (22.761 → 17.114 chữ); công cụ ghi phía bán 27.345 → 25.862; luật sửa bản tin chỉ kèm
+  khi khách thật sự sửa tin; bỏ ghi chú nội bộ (số SRS, tên người) lọt vào prompt.
+- **Gỡ:** công tắc `AIOI_CHI_GEMINI_DEN` (hết hạn 29/11), `AIOI_CHAT_MODEL_THU` (trùng model thật) cùng `MODEL_CHAT_LUOT` / `NGUON_LUOT`; import, biến, f-string thừa; web: `useBocTach`,
+  `Card`, `PHI_THUE`, `.nut-nhe`, `.feed-tron--do`. Claude hỏng hay hết tiền vẫn tự sang Gemini rồi Groq.
+
 ### SRS-5.1zzzzzzz565 · Nói thêm một ý không làm mất điều khách đã xác nhận (13/12/2026)
 
 - Nhắn thử SRS-564: khách nói "hẻm xe hơi", lượt sau nói thêm "hẻm 5m" → mã `duong_vao` lùi từ `hem_xe_hoi` về `hem`, lưới bản tin bắt lỗi oan "hẻm xe hơi", model viết lại
@@ -920,9 +929,3 @@ Nhật ký sửa: chỉ giữ 10 mục mới nhất ở đây (mới nhất ở 
 - Nhắn thử bằng ID thử thấy hai chỗ chặn công cụ, đã sửa: câu hỏi vay bị đọc thành câu pháp lý (bot nói "chưa có trong tài liệu"); khối pháp lý có
   tỷ lệ nên model tự nhân thay vì gọi công cụ — nay dặn gọi `tinh_thue_phi` khi khách đã nêu giá (`phap_ly.GOI_TINH_THUE`).
 - Lãi suất, tỷ lệ vay vẫn là số tượng trưng trong `tai_chinh.py`, chờ chủ dự án thay.
-
-### SRS-5.1zzzzzzz556 · Bật lại phía người mua (`PHIA_MUA=bat`) (13/12/2026)
-Chủ dự án 13/12: "Bật phía mua" — đảo phần "tắt phía mua" của SRS-526 (P0 / P1 / P2 phía mua của audit 25/11 đã sửa ở SRS-552, 553). Không đổi code lõi.
-- `C:\aond\aond_core\.env` thêm `PHIA_MUA=bat`, khởi động lại lõi. Kéo theo: vòng tư vấn mua, vòng báo căn mới, tin giữ kết nối cho người mua. Số tư vấn riêng vẫn tắt.
-- `trien-khai-146.sh`: `/health` phải là của lõi (`"status":"ok"`) — app khác trên 146 nghe `0.0.0.0:8000` nên lúc lõi chưa lên, bản trước nhận nhầm 200 của app đó.
-- **Kiểm:** chạy khô trước khi bật: 0 khách bị nhắn ngay. Sau bật, ID thử "cần tìm mua nhà để ở" → vai mua, hỏi khu vực (29,6 s, 0,19 USD lượt đầu chưa có cache); tra kho Quận 10 / 8 tỷ ra 3 căn đúng quận. Chưa thử trên Zalo thật: hẹn xem, hỏi chủ nhà, báo căn mới.

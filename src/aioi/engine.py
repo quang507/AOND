@@ -20,6 +20,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 import unicodedata
+from typing import Any
 from urllib.parse import urlparse
 from abc import ABC, abstractmethod
 from collections.abc import Callable
@@ -52,7 +53,7 @@ from .fetch import (
     is_drive_folder,
 )
 from .llm import LLMProvider, Message
-from .llm.base import CHI_GEMINI, MODEL_CHAT_LUOT, NGUON_LUOT, RANH_GIOI_CACHE, TRONG_LUOT_CHAT, model_chat_thu
+from .llm.base import RANH_GIOI_CACHE, TRONG_LUOT_CHAT
 from .web import SITE_HOST
 from . import so_sanh
 from . import bulk
@@ -2011,7 +2012,7 @@ def _soat_binh_luan_gia(eng, conv, reply, nc) -> list[str]:
     if not _la_ban_tin(reply):
         return []
     cum = _binh_gia_trong_tin(eng, conv, reply) or []
-    return ([f"Bản tin vừa viết nhận xét mức giá (" + ", ".join(f"\"{c}\"" for c in cum) + ") — bỏ hẳn các câu đó khỏi bản tin: chỉ nêu "
+    return (["Bản tin vừa viết nhận xét mức giá (" + ", ".join(f"\"{c}\"" for c in cum) + ") — bỏ hẳn các câu đó khỏi bản tin: chỉ nêu "
              "đúng con số giá chủ đưa (và chủ cho thương lượng nếu chủ đã nói), không khen / chê giá, không hứa người mua được bớt."]
             if cum else [])
 
@@ -2963,20 +2964,12 @@ class Engine:
         )
 
     def handle(self, user_key: str, text: str, now: float | None = None) -> TurnResult:
-        """Một lượt khách. ID thử chat bằng model thử (`llm.base.model_chat_thu`, SRS-5.1zzzzzzz234) — khách thật giữ model mặc định."""
-        m = model_chat_thu() if _la_id_thu(user_key) else None
-        # SRS-5.1zzzzzzz239: `gemini` không phải tên model Claude — cả lượt của ID thử đi thẳng Gemini (`llm.base.NGUON_LUOT`).
-        dau = MODEL_CHAT_LUOT.set(m) if m and m != CHI_GEMINI else None
-        dau_nguon = NGUON_LUOT.set(CHI_GEMINI) if m == CHI_GEMINI else None
+        """Một lượt khách."""
         dau_luot = TRONG_LUOT_CHAT.set(True)
         try:
             return self._handle(user_key, text, now)
         finally:
             TRONG_LUOT_CHAT.reset(dau_luot)
-            if dau is not None:
-                MODEL_CHAT_LUOT.reset(dau)
-            if dau_nguon is not None:
-                NGUON_LUOT.reset(dau_nguon)
 
     # SRS-5.1zzzzzzz555 (audit chat Zalo P1-15): cờ "bot đã nói" — lượt bị bỏ lời (khách chưa thấy) thì trả lại để lượt sau nói lại. Cờ việc đã làm
     # ngoài lời (đã báo admin, lọc khách…) giữ nguyên.
@@ -3029,7 +3022,6 @@ class Engine:
         so_token.bat_dau_luot()   # đếm token của lượt này cho tin phụ chế độ test (SRS-5.1zzzzzzz130)
 
         clean_text = text.strip()
-        cmd = clean_text.lower()
 
         # Check if text contains a media/document URL (e.g. from Zalo or pasted link)
         url_match = re.search(r"https?://\S+", clean_text)
@@ -5391,8 +5383,8 @@ class Engine:
         ban_gon = not gon and _form_ban_gon(conv)   # SRS-5.1zzzzzzz303: người bán đọc bằng form bỏ phần việc khách mua
         if gop and conv.role == "unknown":
             # SRS-5.1zzzzzzz511 (FDA một hồ sơ, docs/fda-boa-mot-ho-so.md): vai CHƯA rõ (thường là tin đầu) đi thẳng vòng agent theo số khách
-            # nhắn — số tư vấn: vòng mua, số ký gửi: vòng bán. Vòng đọc ra ý ngược vai (bán ở vòng mua, mua ở vòng bán) thì đọc lại bằng form
-            # đầy đủ như dưới. Thay đọc nhanh + form đầy đủ (SRS-406): tin đầu 4 lượt gọi → 2.
+            # nhắn — số tư vấn: vòng mua, số ký gửi: vòng bán. Vòng đọc ra ý ngược vai (bán ở vòng mua, mua ở vòng bán) thì đọc lại bằng
+            # vòng phía kia như dưới. Thay đọc nhanh + form đầy đủ (SRS-406): tin đầu 4 lượt gọi → 2.
             gon = conv.so_nhan == SO_TU_VAN
             ban_gon = not gon
         form = OPERATIONS_SYSTEM_MUA if gon else OPERATIONS_SYSTEM_BAN if ban_gon else OPERATIONS_SYSTEM
@@ -5455,21 +5447,25 @@ class Engine:
         if plan is None:
             with _do(conv, "lap_thao_tac"):
                 plan = self._provider.extract(system, src, operations_schema_mua() if gon else operations_schema_ban() if ban_gon else operations_schema())
-        if gon and plan.get("user_intent") == "sell":
-            # SRS-5.1zzzzzzz293: form gọn không có ô thao tác rổ hàng — khách mua chuyển sang gửi bán thì đọc lại cả lượt bằng form đầy đủ.
-            log.warning("Kế hoạch: form mua gọn đọc ra ý bán — đọc lại bằng form đầy đủ")
-            conv.vong_mua = None   # sang vai bán: đọc lại cả lượt bằng form đầy đủ, viết lời đi đường phía bán (SRS-5.1zzzzzzz380)
-            system = OPERATIONS_SYSTEM + system[len(OPERATIONS_SYSTEM_MUA):]
-            with _do(conv, "lap_thao_tac"):
-                plan = self._provider.extract(system, src, operations_schema())
-        # SRS-5.1zzzzzzz554 (audit 25/11 P1-19): phía mua tắt thì kết quả đọc lại bị bỏ (vai không thành buyer) — không đọc lại (~34 nghìn chữ / tin).
-        if ban_gon and PHIA_MUA_BAT and plan.get("user_intent") == "buy":
-            # SRS-5.1zzzzzzz303: form bán gọn không có ô việc khách mua — người bán chuyển sang hỏi mua thì đọc lại cả lượt bằng form đầy đủ.
-            log.warning("Kế hoạch: form bán gọn đọc ra ý mua — đọc lại bằng form đầy đủ")
-            conv.vong_gop = None   # sang vai mua: lượt viết lời đi đường phía mua
-            system = OPERATIONS_SYSTEM + system[len(OPERATIONS_SYSTEM_BAN):]
-            with _do(conv, "lap_thao_tac"):
-                plan = self._provider.extract(system, src, operations_schema())
+        if (gon and plan.get("user_intent") == "sell") or (ban_gon and PHIA_MUA_BAT and plan.get("user_intent") == "buy"):
+            # Form / vòng của một phía không có ô của phía kia (SRS-5.1zzzzzzz293, 303) → đọc lại bằng phía kia. Phía mua tắt thì vai không thành
+            # buyer, khỏi đọc lại (SRS-5.1zzzzzzz554).
+            sang = "bán" if gon else "mua"
+            lai = None
+            if gop:   # SRS-5.1zzzzzzz566: đi vòng công cụ phía kia (có cache, có bước 2) thay form đầy đủ ~68 nghìn chữ
+                with _do(conv, "lap_thao_tac"):
+                    lai = (agent_gop.mo if gon else agent_gop.mo_mua)(self, conv, system.split(RANH_GIOI_CACHE, 1)[1])
+            if lai is not None and lai.get("user_intent") != ("buy" if gon else "sell"):
+                log.warning("Kế hoạch: đọc ra ý %s — đọc lại bằng vòng phía %s", sang, sang)
+                # Người đang rao căn mà hỏi mua: thao tác rổ hàng của vòng bán giữ nguyên; khách mới thì vòng bán chỉ có nhu cầu mua ghi nhầm ô tin.
+                viec = lai["operations"] if gon else (plan.get("operations") or []) if conv.role == "seller" else []
+                plan = {**plan, **lai, "user_intent": "sell" if gon else "buy", "operations": viec}
+            else:
+                log.warning("Kế hoạch: đọc ra ý %s — đọc lại bằng form đầy đủ", sang)
+                conv.vong_mua = conv.vong_gop = None   # viết lời đi đường không vòng
+                system = OPERATIONS_SYSTEM + system[len(form):]
+                with _do(conv, "lap_thao_tac"):
+                    plan = self._provider.extract(system, src, operations_schema())
         if isinstance(plan.get("operations"), str):
             # SRS-5.1zzzzzzz78: Haiku có lượt trả `operations` thành chuỗi mà giải dễ dãi cũng hỏng — gọi lại một lần thay vì mất
             # mọi ô của lượt (lượt cuối hội thoại thì mất hẳn).
@@ -6582,8 +6578,8 @@ class Engine:
         for k, v in out.items():
             if k not in _O_PHAN_LOAI and k not in _O_GHEP and len(_tu(v)) >= 2:
                 nhom.setdefault(gon(v), []).append(k)
-        for g, ks in nhom.items():
-            giu = da_co.get(g) if da_co.get(g) not in (None, *ks) else min(ks, key=hang)
+        for cum_o, ks in nhom.items():
+            giu = da_co.get(cum_o) if da_co.get(cum_o) not in (None, *ks) else min(ks, key=hang)
             for k in ks:
                 if k != giu:
                     log.warning("Bỏ ô %s: cùng cụm khách đã vào ô %s", k, giu)

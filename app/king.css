@@ -129,7 +129,6 @@
 }
 .feed-nut:active .feed-tron { transform: scale(0.92); }
 .feed-tron--zalo { background: var(--color-zalo); color: #fff; }
-.feed-tron--do { background: var(--color-brand); color: #fff; }
 
 
 .feed-goi-y { animation: feed-nhun 1.6s ease-in-out infinite; }

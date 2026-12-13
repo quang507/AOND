@@ -106,8 +106,8 @@ flowchart TD
   B5 --> SO2
 ```
 
-Bước 1 của lượt mua đã rõ vai (`_lap_ke_hoach` → `agent_gop.mo_mua`, SRS-5.1zzzzzzz380): system = `prompts.mua_co_dinh` (phần cố định của
-`build_buyer_chat_system`, nguyên vẹn) + `agent_mua.HUONG_DAN_GHI` + `prompts.luat_doc_y_mua()` (nguyên form mua gọn, bỏ khung JSON) trước
+Bước 1 của lượt mua đã rõ vai (`_lap_ke_hoach` → `agent_gop.mo_mua`, SRS-5.1zzzzzzz380): system = `prompts.co_dinh_ghi_mua` (vai và nhiệm vụ đọc, không
+mang giọng — SRS-5.1zzzzzzz566) + `agent_mua.HUONG_DAN_GHI` + `prompts.luat_doc_y_mua()` (nguyên form mua gọn, bỏ khung JSON) trước
 `RANH_GIOI_CACHE`, dữ liệu lượt (dòng căn, nhu cầu) sau. Công cụ ghi gom vào kế hoạch cùng dạng form; engine áp qua đường cũ: ô nhu cầu
 qua `Engine._loc_nhu_cau` (cụm trích nằm nguyên trong lời khách) rồi `_chon_nhu_cau` / `BuyerLead.update`, việc căn qua `_loc_viec_mua` →
 `_viec_mua` (ghi_hen_xem gộp giờ, ghi_hoi_chu_nha chống câu trùng, xin số MỘT lần). `user_intent = "sell"` → đọc lại cả lượt bằng form đầy đủ.

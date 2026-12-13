@@ -76,6 +76,12 @@ Chưa có: nhánh từ đánh giá ≤ 3 sao, `unfollow`.
 
 ## Nhật ký sửa (tiếp)
 
+### SRS-5.1zzzzzzz556 · Bật lại phía người mua (`PHIA_MUA=bat`) (13/12/2026)
+Chủ dự án 13/12: "Bật phía mua" — đảo phần "tắt phía mua" của SRS-526 (P0 / P1 / P2 phía mua của audit 25/11 đã sửa ở SRS-552, 553). Không đổi code lõi.
+- `C:\aond\aond_core\.env` thêm `PHIA_MUA=bat`, khởi động lại lõi. Kéo theo: vòng tư vấn mua, vòng báo căn mới, tin giữ kết nối cho người mua. Số tư vấn riêng vẫn tắt.
+- `trien-khai-146.sh`: `/health` phải là của lõi (`"status":"ok"`) — app khác trên 146 nghe `0.0.0.0:8000` nên lúc lõi chưa lên, bản trước nhận nhầm 200 của app đó.
+- **Kiểm:** chạy khô trước khi bật: 0 khách bị nhắn ngay. Sau bật, ID thử "cần tìm mua nhà để ở" → vai mua, hỏi khu vực (29,6 s, 0,19 USD lượt đầu chưa có cache); tra kho Quận 10 / 8 tỷ ra 3 căn đúng quận. Chưa thử trên Zalo thật: hẹn xem, hỏi chủ nhà, báo căn mới.
+
 ### SRS-5.1zzzzzzz555 · Audit chat Zalo — đợt B: bật "người thật vào cuộc", lượt bị bỏ giữ cờ, giữ kết nối, nhiều tệp, logic bán, tài liệu dự án (27/11/2026)
 Chủ dự án 27/11: "Sửa đi". Không migration; lõi + bridge.
 - **Bridge (P1-1, P1-3, P1-14):** `selfListen: true` — admin gõ tay trên acc clone giờ tới lõi (`human_note`), bot nhường sân 30 phút; tin của chính bot nhận ra bằng msgId Zalo trả khi gửi + chữ chuẩn hoá (NFC, khoảng trắng), xét sau 2 s. `human_note` gửi `msg_id` (gửi lại không ghi hai lần), chờ 90 s. Tệp thứ hai trong một lần gom xả lượt có tệp trước (`xaTinGom`).

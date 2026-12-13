@@ -8,7 +8,7 @@ không chữa được, nuốt đi là giấu chỗ hỏng.
 
 Vòng công cụ (`converse`) chạy được trên Gemini (SRS-5.1zzzzzzz512): khối Claude (tool_use / tool_result, input_schema) dịch sang
 `tools` / `tool_calls` / vai `tool` của giọng OpenAI rồi dịch ngược; chữ ký suy nghĩ Gemini 3 (`extra_content`) giữ theo id để gửi lại ở
-vòng sau. Groq vẫn trả chữ không gọi công cụ (engine đọc bằng form). Công tắc `AIOI_CHI_GEMINI_DEN` bỏ qua hẳn Claude tới một ngày.
+vòng sau. Groq vẫn trả chữ không gọi công cụ (engine đọc bằng form).
 
 Gemini và Groq cùng nói giọng OpenAI (`/chat/completions`) — một đường gọi, hai nguồn. Bài học bot TypeScript cũ (gỡ 18/10, b2f2d44):
 Gemini tính phần NGHĨ vào trần chữ → `reasoning_effort: "low"` + trần rộng; Groq (qwen) trả kèm `<think>` → `reasoning_format: "hidden"`
@@ -26,10 +26,9 @@ import uuid
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from .base import CHI_GEMINI, NGUON_LUOT, LLMProvider, LuotBiTuChoi, Message, ToolCall, ToolTurn, bo_ranh_gioi
+from .base import LLMProvider, LuotBiTuChoi, Message, ToolCall, ToolTurn, bo_ranh_gioi
 from .claude import chuan_theo_schema
 
 log = logging.getLogger(__name__)
@@ -53,7 +52,7 @@ NGAN_SACH_GIAY = 40.0
 # nền cũng vậy → khách nhận câu xin lỗi. Nay model quá hạn NGHỈ một lúc (lượt sau đi thẳng model / nguồn kế), và hạn mỗi lần 15 s để hai
 # lần quá hạn (30 s) vẫn còn chỗ cho Groq trong 40 s.
 NGHI_MODEL_GIAY = 600.0
-# Khi Gemini là đường CHÍNH (công tắc AIOI_CHI_GEMINI_DEN, SRS-5.1zzzzzzz514): bắn thử 16/11 một lần quá hạn 15 s làm model nghỉ 10 phút,
+# Khi Gemini là đường CHÍNH (Claude hết số dư, SRS-5.1zzzzzzz514 / 529): bắn thử 16/11 một lần quá hạn 15 s làm model nghỉ 10 phút,
 # model kế quá hạn nốt → cả đường sập, khách nhận câu giữ chỗ. Đường chính được chờ lâu hơn và model quá hạn chỉ nghỉ ngắn.
 HAN_CHINH_GIAY = 30.0
 NGAN_SACH_CHINH_GIAY = 70.0
@@ -128,9 +127,8 @@ def _json_dau(chu: str) -> Any:
 class DuPhongProvider(LLMProvider):
     """Claude trước; lỗi đổi model chữa được thì Gemini rồi Groq. `goi` (thử nghiệm) thay đường HTTP."""
 
-    def __init__(self, chinh: LLMProvider, nguon: list[Nguon], so: Any = None, goi: Any = None, chi_gemini_den: str | None = None):
+    def __init__(self, chinh: LLMProvider, nguon: list[Nguon], so: Any = None, goi: Any = None):
         self._chinh = chinh
-        self._chi_gemini_den = chi_gemini_den
         self._chu_ky: dict[str, Any] = {}   # id lần gọi công cụ Gemini → extra_content (chữ ký suy nghĩ) để gửi lại vòng sau
         self._nguon = [n for n in nguon if n.khoa and n.models]
         self._so = so
@@ -145,30 +143,15 @@ class DuPhongProvider(LLMProvider):
 
     def claude_het_tien(self) -> bool:
         """SRS-5.1zzzzzzz529 (audit 20/11 P0-6): Claude đang nghỉ vì HẾT SỐ DƯ → Gemini thực chất là đường chính, dùng hạn / ngân sách / nghỉ
-        của đường chính (như công tắc AIOI_CHI_GEMINI_DEN). Trước đây hết công tắc (29/11) mà Claude chưa nạp tiền thì Gemini chạy hạn ngắn
-        15 s, quá hạn nghỉ 10 phút — đúng cấu hình làm sập cả đường hôm 16/11."""
+        của đường chính: hạn ngắn 15 s, quá hạn nghỉ 10 phút làm sập cả đường hôm 16/11."""
         return time.time() < self._nghi_den and _het_so_du(self._loi_nghi)
-
-    def dang_chi_gemini(self, bay_gio: datetime | None = None) -> bool:
-        """Công tắc `AIOI_CHI_GEMINI_DEN` còn hiệu lực: hôm nay (giờ VN) trước mốc. Mốc viết sai → coi như tắt (Claude chính)."""
-        if not self._chi_gemini_den:
-            return False
-        try:
-            moc = datetime.strptime(self._chi_gemini_den, "%Y-%m-%d").date()
-        except ValueError:
-            return False
-        return ((bay_gio or datetime.now(timezone.utc)).astimezone(timezone.utc) + timedelta(hours=7)).date() < moc
 
     def _thu(self, viec: str, goi_chinh, goi_phu, can_anh: bool = False, chi_claude: bool = False):
         """`chi_claude`: lượt có PDF, nguồn dự phòng không đọc được (SRS-5.1zzzzzzz561)."""
-        chi_gemini = NGUON_LUOT.get() == CHI_GEMINI   # SRS-5.1zzzzzzz239: lượt bắn thử — không gọi Claude, chỉ Gemini
-        bo_claude = chi_gemini or self.dang_chi_gemini()   # công tắc SRS-512: bỏ Claude, vẫn còn Groq sau Gemini
         # SRS-5.1zzzzzzz561: Claude nghỉ vì CHẬM thì lượt PDF vẫn gọi Claude — bản trước một lượt chat chậm làm mọi khách mất đọc PDF 90 giây.
         dang_nghi = time.time() < self._nghi_den and not (chi_claude and not _het_so_du(self._loi_nghi))
         loi_chinh: BaseException | None = self._loi_nghi if dang_nghi else None
-        if bo_claude:
-            loi_chinh = None
-        elif not dang_nghi:
+        if not dang_nghi:
             try:
                 return goi_chinh()
             except Exception as e:  # noqa: BLE001 — chỉ đổi đường với lỗi đổi model chữa được; còn lại ném lên
@@ -183,10 +166,10 @@ class DuPhongProvider(LLMProvider):
             raise loi_chinh or ValueError("dự phòng chỉ đọc ảnh, không đọc PDF / tệp khác")
         loi = loi_chinh
         bat_dau = time.time()
-        gemini_chinh = bo_claude or self.claude_het_tien()   # SRS-5.1zzzzzzz529: Claude hết tiền → Gemini dùng hạn của đường chính
+        gemini_chinh = self.claude_het_tien()   # SRS-5.1zzzzzzz529: Claude hết tiền → Gemini dùng hạn của đường chính
         het = bat_dau + (NGAN_SACH_CHINH_GIAY if gemini_chinh else NGAN_SACH_GIAY)
         for n in self._nguon:
-            if (can_anh and not n.nhin_anh) or (chi_gemini and n.ten != "Gemini"):
+            if can_anh and not n.nhin_anh:
                 continue
             for model in n.models:
                 if time.time() < self._nghi_model.get((n.ten, model), 0.0):
@@ -199,7 +182,7 @@ class DuPhongProvider(LLMProvider):
                     dau = _HET_DU_PHONG.set(het)
                     try:
                         kq = goi_phu(n, model, khoa)
-                        self._bao(viec, n, model, loi_chinh, ghi_so=not bo_claude)
+                        self._bao(viec, n, model, loi_chinh)
                         return kq
                     except Exception as e:  # noqa: BLE001
                         loi = e
@@ -219,11 +202,10 @@ class DuPhongProvider(LLMProvider):
                         _HET_DU_PHONG.reset(dau)
         raise loi_chinh or loi or RuntimeError("không còn đường gọi model")
 
-    def _bao(self, viec: str, n: Nguon, model: str, loi_chinh: BaseException | None, ghi_so: bool = True) -> None:
-        """Mỗi lượt chạy dự phòng một dòng log (chỉ tên); sổ lỗi tối đa 10 phút một dòng — còi sức khoẻ biết đang chạy dự phòng.
-        Lượt bắn thử chỉ-Gemini (SRS-5.1zzzzzzz239) không ghi sổ: Claude không hỏng, ghi là báo động giả (SRS-5.1zzzzzzz241)."""
+    def _bao(self, viec: str, n: Nguon, model: str, loi_chinh: BaseException | None) -> None:
+        """Mỗi lượt chạy dự phòng một dòng log (chỉ tên); sổ lỗi tối đa 10 phút một dòng — còi sức khoẻ biết đang chạy dự phòng."""
         log.warning("Dự phòng: %s → %s/%s", viec, n.ten, model)
-        if ghi_so and self._so is not None and time.time() - self._bao_luc > 600:
+        if self._so is not None and time.time() - self._bao_luc > 600:
             self._bao_luc = time.time()
             ly_do = ("hết số dư" if _het_so_du(loi_chinh) else type(loi_chinh).__name__) if loi_chinh else "?"
             self._so.ghi_loi("du phong", f"Claude hỏng ({ly_do}) — đang trả lời bằng {n.ten}/{model}")
@@ -282,7 +264,7 @@ class DuPhongProvider(LLMProvider):
         return chu
 
     def _han(self, than: dict[str, Any]) -> float:
-        tran = HAN_CHINH_GIAY if (NGUON_LUOT.get() == CHI_GEMINI or self.dang_chi_gemini() or self.claude_het_tien()) else HAN_MOT_LAN_GIAY
+        tran = HAN_CHINH_GIAY if self.claude_het_tien() else HAN_MOT_LAN_GIAY
         han = min(tran, max(10.0, 8.0 + than["max_completion_tokens"] * 0.008))
         het = _HET_DU_PHONG.get()
         return han if het is None else max(1.0, min(han, het - time.time()))

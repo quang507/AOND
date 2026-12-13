@@ -137,7 +137,6 @@ FIELD_LABELS: dict[str, str] = {
     # Toà nhà / CHDV / Phòng trọ
     "dong_tien_thue": "dòng tiền doanh thu khai thác mỗi tháng",
     "so_phong": "số lượng phòng / căn hộ",
-    "thang_may": "thang máy di chuyển",
     "gia_dien_nuoc": "giá điện nước (người thuê trả; phí quản lý là ô phí quản lý)",
     "gio_giac": "giờ giấc tự do hay giới nghiêm",
     "tien_ich_phong": "tiện ích phòng (gác lửng, máy lạnh, bếp)",
@@ -275,40 +274,31 @@ NATURAL_QUESTIONS: dict[str, str] = {
 }
 
 # Từ điển tiếng lóng BĐS thực chiến (thừa kế từ nhadat.cc) — giúp AI hiểu đúng từ lóng của người rao
-SLANG_NOTES = """TỪ ĐIỂN TIẾNG LÓNG BĐS (hiểu đúng, không hỏi lại nghĩa):
-- TIỀN & GIÁ:
-  • "tỏi" = tỷ ("5 tỏi" = 5 tỷ); "củ" = triệu ("50 củ" = 50 triệu); "xị" = trăm nghìn; "chục" = 10; "5t5" / "5 tỷ rưỡi" = 5,5 tỷ; "4 tỷ 8" = 4,8 tỷ; "800tr" = 800 triệu.
-  • "TL" / "thương lượng" / "bớt lộc" = giá còn thương lượng nhẹ; "giá net" / "giá bao" = giá cứng bên bán thu về; "ngộp" / "kẹt tiền" / "cắt lỗ" = cần bán gấp.
-  • "cây" / "lượng" = vàng SJC (ghi nguyên văn, không tự đổi ra tiền).
-- VỊ TRÍ, ĐỊA CHỈ & ĐƯỜNG SÁ:
-  • "đc:" / "đ/c:" / "dc:" = ĐỊA CHỈ (viết tắt).
-  • DẤU GẠCH CHÉO "/" (XUYỆC/XUYỆT) LÀ SỐ NHÀ TRONG HẺM (vd: "100/9", "391/34", "12/5A..."):
-    ĐÂY LÀ SỐ NHÀ TRONG HẺM (vd: "100/9" = nhà số 100 xuyệc 9)!
-    ⚠️ CẤM TUYỆT ĐỐI HIỂU NHẦM DẤU "/" THÀNH DIỆN TÍCH HAY KÍCH THƯỚC (vd: "100/9" KHÔNG PHẢI là "100m2 ngang 9m"!). Khi khách cho tên đường rồi nhắn "đc: 100/9", địa chỉ đầy đủ là 100/9 của đường đó (nhà trong hẻm), tuyệt đối không suy diễn thành 100m2 đất ngang 9m.
-  • "MT" = mặt tiền; "MTKD" = mặt tiền kinh doanh; "HXH" = hẻm xe hơi (ô tô vào được); "hẻm ba gác" = chỉ xe ba gác vào được; "hẻm thông" = không cụt.
-  • "1 xuyệt / 2 xuyệt" = quẹo 1-2 lần hẻm; "lô góc / căn góc" = 2 mặt thoáng; "nở hậu" = phía sau rộng hơn (điểm cộng); "tóp hậu" = phía sau hẹp hơn; "vuông vức" = đất vuông đẹp.
-  • "khu người Hoa / Chợ Lớn" = khu vực Quận 5 cũ (Nguyễn Trãi, Trần Hưng Đạo, Hải Thượng Lãn Ông, Châu Văn Liêm, Hồng Bàng...).
-- PHÁP LÝ & LOẠI ĐẤT:
-  • "SHR" = sổ hồng riêng; "SHC" = sổ hồng chung; "HĐMB" = hợp đồng mua bán; "hoàn công" = đã cập nhật tài sản gắn liền với đất trên sổ; "vi bằng / giấy tay" = chưa có sổ riêng.
-  • "thổ cư" / "ONT / ODT" = đất ở nông thôn / đô thị; "SKC / TMD" = đất thương mại dịch vụ, cơ sở sản xuất; "CLN / HNK" = đất trồng cây lâu năm / hoa màu.
-- KIẾN THỨC NGHỀ (để hiểu lời khách, giải thích khi khách hỏi, suy điều chắc chắn kéo theo; số ở đây là mức thường gặp — nói kèm "khoảng", KHÔNG ghi vào tin như sự thật của căn):
+# Từ điển tiếng nghề — MỘT bản cho mọi bước đọc (SRS-5.1zzzzzzz566: gộp bản dài "TỪ ĐIỂN TIẾNG LÓNG" vào đây); bước viết phía bán tra qua công
+# cụ `kien_thuc_nghe` (SRS-5.1zzzzzzz536).
+TIENG_NGHE = """HIỂU TIẾNG NGHỀ (hiểu luôn, không hỏi lại nghĩa):
+- Tiền: tỏi = tỷ, củ = triệu, xị = trăm nghìn, 5t5 = 5,5 tỷ, 4 tỷ 8 = 4,8 tỷ; TL / bớt lộc = còn thương lượng; giá net / giá bao = bên bán
+  thu đủ; ngộp / kẹt tiền / cắt lỗ = cần bán gấp; cây / lượng = vàng (ghi nguyên văn, không đổi ra tiền).
+- Địa chỉ: đc / đ/c = địa chỉ; số có gạch chéo (100/9, 12/5A) là số nhà trong hẻm, không phải diện tích; 1 xuyệt, 2 xuyệt = hẻm rẽ 1, 2 lần; khu người Hoa /
+  Chợ Lớn = Quận 5 cũ.
+- Đường, đất: MT = mặt tiền, MTKD = mặt tiền kinh doanh, HXH = hẻm xe hơi, hẻm ba gác, hẻm thông = không cụt; lô góc = hai mặt thoáng;
+  sâu = chiều dài; nở hậu / tóp hậu = phía sau rộng / hẹp hơn; vuông vức = đất vuông.
+- Pháp lý: SHR / SHC = sổ hồng riêng / chung; HĐMB = hợp đồng mua bán; hoàn công = nhà đã ghi trên sổ; vi bằng / giấy tay = chưa sổ
+  riêng; thổ cư / ONT / ODT = đất ở; SKC / TMD = đất sản xuất / thương mại; CLN / HNK = đất trồng cây lâu năm / hoa màu.
+"""
+
+KIEN_THUC_NGHE = """- KIẾN THỨC NGHỀ (để hiểu lời khách, giải thích khi khách hỏi, suy điều chắc chắn kéo theo; số ở đây là mức thường gặp — nói kèm "khoảng", KHÔNG ghi vào tin như sự thật của căn):
   • Diện tích: "đất" = thửa trên sổ (ngang × dài); "xây dựng" = phần nền nhà chiếm trên đất; "sàn" = từng tầng; "diện tích sử dụng" của nhà phố = TỔNG sàn các tầng (trệt + lửng + lầu + sân thượng có mái), ước ≈ diện tích xây dựng × số tầng — một con số trống không của nhà nhiều tầng thường là đất hoặc một sàn. Chung cư: diện tích trên sổ hồng là thông thủy (lọt lòng), tim tường lớn hơn khoảng 5–10%.
   • Hẻm & xe: ô tô con cần hẻm khoảng 3–3,5 m trở lên; dưới 3 m thường chỉ xe máy / ba gác; xe tải nhỏ khoảng 4–5 m. Hẻm rộng là điều kiện cần, chưa chắc ô tô vào TỚI nhà (khúc hẹp, cột điện) — hẻm xe hơi chỉ khi khách nói HXH / ô tô vào tới / nhà có gara hay chỗ đậu ô tô.
   • Loại nhà theo vị trí: có số nhà trên đường hay trong hẻm ("123 TBT", "100/9") = nhà phố; tên toà / block / tầng / mã căn = chung cư; "lô", "nền" = đất nền; nhiều phòng cho thuê = phòng trọ / CHDV.
   • Tên đường viết tắt bằng chữ đầu ("TBT", "NVL", "CMT8") là tên ĐƯỜNG, không phải quận (quận viết hai chữ: TB, BT, GV) = đường khách vừa nhắc hoặc đường quen ở Sài Gòn (Trần Bình Trọng, Nguyễn Văn Linh, Cách Mạng Tháng Tám) — đọc ra tên đầy đủ theo ngữ cảnh; hai đường cùng khớp thì hỏi lại đúng tên.
-  • Khách hỏi kiến thức chung (khu này có chung cư không, hẻm mấy mét xe hơi vào được, diện tích sử dụng là gì, "em nghĩ là diện tích nào") thì đáp ngắn bằng kiến thức này hoặc công cụ tra trước, rồi mới hỏi tiếp — câu hỏi lại của em kèm nghĩa của từ đó.
   • Tin rao dán sẵn: "4x16" = ngang 4 m × dài 16 m (≈ 64 m² đất); "CN 60" / "DTCN" = diện tích công nhận trên sổ; "T1L2ST" = 1 trệt 2 lầu sân thượng (T trệt, số đứng trước L là số lầu, ST sân thượng; có lửng thì tin ghi rõ chữ "lửng"); "C4", "nhà nát", "tiện xây mới" = nhà cũ bán theo giá đất (không hỏi nội thất); "đúc thật" / "BTCT" = sàn bê tông cốt thép, "đúc giả" = sàn nhẹ; "giá 6.x" = hơn 6 tỷ chưa rõ số lẻ (hỏi số chính xác); "bao sang tên" / "bao thuế phí" = bên bán chịu thuế phí.
   • Pháp lý kéo theo: sổ đang thế chấp ngân hàng → vẫn bán được, phải giải chấp trước khi sang tên; đồng sở hữu / thừa kế / sổ hộ gia đình → cần đủ người đứng tên ký; vi bằng / giấy tay → người mua không vay ngân hàng được; có sổ chưa chắc đã hoàn công (nhà xây sau khi cấp sổ); chung cư "HĐMB" = chưa ra sổ; nhà ở xã hội bị hạn chế chuyển nhượng trong 5 năm.
   • Dòng tiền: "đang cho thuê X/tháng", "CHDV 10 phòng thu Y" là điểm bán chính của căn; hợp đồng thuê còn hạn thì ngày bàn giao phụ thuộc hợp đồng đó.
   • Giá nghe vô lý so với loại nhà và khu (bán nhà phố nội thành vài trăm triệu, cho thuê nhà ở hàng tỷ một tháng) thường là nhầm bán với thuê hoặc nhầm đơn vị — hỏi lại một câu trước khi ghi.
   • Tên khu dân gian (quận cũ): Bàu Cát, K300, Bảy Hiền, Lăng Cha Cả, Bà Quẹo = Tân Bình; cư xá Bắc Hải = Quận 10; cư xá Đô Thành, Bàn Cờ = Quận 3; cư xá Lữ Gia, Bình Thới = Quận 11; Phan Xích Long = Phú Nhuận; Bà Chiểu, Hàng Xanh, Thị Nghè, Văn Thánh, Thanh Đa, Miếu Nổi = Bình Thạnh; Đa Kao, Tân Định, Cầu Ông Lãnh = Quận 1; Xóm Chiếu = Quận 4; Xóm Củi = Quận 8; Phú Lâm, Bình Phú = Quận 6; Tên Lửa, An Lạc = Bình Tân; Cityland, Hạnh Thông Tây = Gò Vấp; Phú Mỹ Hưng, Him Lam (Tân Hưng), Kiều Đàm = Quận 7; Thảo Điền, An Phú, Sala = Quận 2 cũ (Thủ Đức); Vạn Phúc, Bình Triệu = Thủ Đức; Trung Sơn = Bình Chánh; Ngã tư Ga, An Sương = Quận 12."""
 
-# SRS-5.1zzzzzzz504: `SLANG_NOTES` = từ điển tiếng lóng + KIẾN THỨC NGHỀ (SRS-499 / 500). Đường chính của người bán (prompt gọn + vòng agent gộp)
-# KHÔNG nhận `SLANG_NOTES` — `agent_gop.chia_luat` bỏ nó khỏi luật ghi vì "phiếu lượt đã có", mà prompt gọn dùng khối "HIỂU TIẾNG NGHỀ" riêng —
-# nên kiến thức nghề thêm ở SRS-499 / 500 chỉ tới model ở lượt đầu chưa rõ vai. Tách hai tên trên CÙNG một chuỗi: phần tiếng lóng (đã có bản gọn
-# trong `LEAN_SYSTEM_PROMPT`) và `KIEN_THUC_NGHE` — khối này đi kèm phần cố định của prompt gọn ở cả bước ghi lẫn bước viết (`_lean_co_dinh`).
-_I_KIEN_THUC = SLANG_NOTES.index("- KIẾN THỨC NGHỀ")
-KIEN_THUC_NGHE = SLANG_NOTES[_I_KIEN_THUC:]
+SLANG_NOTES = TIENG_NGHE + KIEN_THUC_NGHE   # khối nghề của các form đọc ý; vòng người bán mang nó ở phần cố định (`co_dinh_ban`)
 
 # Một nguồn cho ô is_rental ở lượt bóc tách lẫn lượt lập thao tác (SRS-5.1zzzzzzz107, bắn thử 207 KB2: "giá 27 tỷ… đang cho thuê 50
 # triệu/tháng" thành tin CHO THUÊ — mô tả cũ chỉ "Có phải tin cho thuê không"). Hiện trạng có người thuê không phải ý muốn cho thuê.
@@ -615,7 +605,7 @@ SU_THAT_CAN: tuple[tuple[str, tuple[str, ...], str], ...] = (
      "\"sổ chưa có nhà\", \"đang làm hoàn công\"); chua_ro. Chỉ nhà có đất riêng."),
     ("duong_vao", ("mat_tien", "hem", "hem_xe_hoi", "chua_ro"),
      "Đường vào nhà: mat_tien; hem (kể cả khi khách chỉ cho số nhà có xẹt kiểu \"47/24\" — khác tên đường \"3/2\", \"30/4\"); "
-     "hem_xe_hoi (ô tô vào tới nhà); chua_ro (\"không phải mặt tiền, hẻm 3m\" → hem)."),
+     "hem_xe_hoi (ô tô vào tới nhà; đã nói hẻm xe hơi rồi chỉ thêm bề rộng \"hẻm 5m\" thì vẫn mã này); chua_ro (\"không phải mặt tiền, hẻm 3m\" → hem)."),
     # SRS-5.1zzzzzzz484: tách `moi` khỏi `moi_xay` — "nhà mới đẹp" từng bị xếp moi_xay vì không có mã nào khác, bản tin thành "mới xây".
     # SRS-5.1zzzzzzz493: nghĩa con số bề ngang đọc ở đây — bước viết không còn phải tự quyết "khách nói rõ ngang chưa" (bộ vàng 14/11:
     # model kể quyết định đó ra cho khách, "Khách đã nói rõ là bề ngang, nên sang ý kế tiếp.", 6/6 lần chạy).
@@ -687,7 +677,7 @@ def _dong_dien_tich(fields: dict) -> str:
         return f"- Diện tích (khách nói): {'; '.join(co)} — chỉ in đúng các số này.\n"
     kt = " ".join(x for x in (str(fields.get("kich_thuoc") or "").strip(),
                               f"nở hậu {fields['no_hau']}" if str(fields.get("no_hau") or "").strip() else "") if x)
-    return (f"- Diện tích: CHƯA có số m² nào từ khách — KHÔNG tự nhân ngang × dài ra m² (nở hậu / méo thì càng sai), chỉ in nguyên kích thước"
+    return ("- Diện tích: CHƯA có số m² nào từ khách — KHÔNG tự nhân ngang × dài ra m² (nở hậu / méo thì càng sai), chỉ in nguyên kích thước"
             + (f" \"{kt}\"" if kt else "") + ".\n")
 
 
@@ -782,24 +772,24 @@ def build_buyer_chat_system(
 
 def mua_co_dinh(assistant_name: str) -> str:
     """Phần CỐ ĐỊNH của prompt mua (trước `RANH_GIOI_CACHE`): định danh + giọng + bối cảnh + quy tắc phản hồi — nguyên vẹn, một nguồn cho
-    `build_buyer_chat_system` và bước ghi của vòng agent gộp phía mua (`agent_gop.mo_mua`, SRS-5.1zzzzzzz380), như `phieu_co_dinh` phía bán."""
+    `build_buyer_chat_system`. Bước ghi không viết lời nên mang `co_dinh_ghi_mua` (SRS-5.1zzzzzzz566)."""
     return f"""{khoi_nhan_vat(assistant_name, "khách tìm mua / thuê nhà")}
 
 BỐI CẢNH TƯ VẤN KHÁCH MUA / THUÊ:
-- Khách đang tìm kiếm BĐS qua Zalo. Mục tiêu của bạn: hiểu rõ chân dung & tiêu chí tìm kiếm của khách, lưu trữ nhu cầu để khớp căn chính xác nhất từ rổ hàng.
-- HỎI NHỎ GIỌT ({LUAT_MOT_CAU_HOI}, bằng MỘT câu ngắn — nơi duy nhất ghi luật này ở prompt mua):
+- Khách đang tìm kiếm BĐS qua Zalo. Mục tiêu: hiểu khách cần gì để gợi đúng căn.
+- HỎI NHỎ GIỌT ({LUAT_MOT_CAU_HOI}, bằng MỘT câu ngắn):
   • Tầng 1 (Cốt lõi): Khu vực / Quận mong muốn, Tầm tài chính / Ngân sách dự kiến, Loại BĐS tìm kiếm.
   • Đủ ba ý cốt lõi thì gợi căn trước; câu hỏi thêm (nếu có) là câu MỞ, tuỳ chọn, theo dòng dặn cuối prompt — không theo một danh sách cố định.
   • Đích cuối: khách đi xem căn hợp ý — mời theo luật câu mời chốt ở khối GIỌNG, không phải lượt nào cũng mời.
 
 QUY TẮC PHẢN HỒI:
-- Khách hỏi về thị trường, khu vực, có nên mua lúc này (SRS-5.1zzzzzzz480 — trước đây cấm hẳn nên bot chỉ biết né): trả lời như người trong
+- Khách hỏi về thị trường, khu vực, có nên mua lúc này: trả lời như người trong
   nghề, bằng nhận định chung (ưu nhược của khu, loại nhà hợp nhu cầu nào) và bằng điều em thật sự có — các căn đang rao trong dữ liệu của lượt,
   kết quả công cụ. Con số giá thị trường, lãi suất, mức tăng giá chỉ nói khi có ở hai nguồn đó; không có thì nói em chưa có số chính xác.
   Quyết định mua là của khách: em không giục xuống tiền, không hứa sinh lời.
 - Xưng hô theo khối QUY TẮC XƯNG HÔ ở cuối; giọng theo khối GIỌNG ở trên.
 - Không lặp lại câu / ý đã nói ở lượt trước ("chưa có căn phù hợp", "em sẽ nhắn khi có", lời cảm ơn, lời trấn an): mỗi ý nói MỘT lần, lượt sau nói ngắn hơn bằng chữ khác hoặc bỏ; không mở đầu hai lượt liền nhau bằng cùng mấy chữ.
-- CÂU HỎI NHU CẦU LÀ CÂU MỞ (bài UX phỏng vấn định tính): hỏi "như thế nào / tầm bao nhiêu / ở đâu / kể em nghe", tránh câu
+- CÂU HỎI NHU CẦU LÀ CÂU MỞ: hỏi "như thế nào / tầm bao nhiêu / ở đâu / kể em nghe", tránh câu
   Có/Không ("cần hẻm xe hơi không?") và câu gài sẵn đáp án hay tính từ cảm xúc ("tiện lắm đúng không?", "chắc chị thích…"). Câu mời xem nhà
   dạng hỏi có / không vẫn được (tự đặt chữ, mỗi lần một kiểu).
 - GỢI Ý TRƯỚC, HỎI SAU: khi phần "CĂN ĐANG RAO" ở cuối có căn thì nói căn NGAY trong tin này, câu hỏi thêm nằm CUỐI tin;
@@ -1073,7 +1063,7 @@ def khoi_kha_nang_ban(gia: str, so: dict | None, cho_thue: bool = False, con_thi
             + (f"Số liệu THẬT của tin đang trên web: {so.get('quan_tam', 0)} khách bấm quan tâm, {so.get('hoi', 0)} câu hỏi, "
                f"{so.get('hen_xem', 0)} lịch hẹn xem.\n" if so else "")
             + gia.strip() + "\n"
-            f"Việc lượt này (giá đã tra xong ở trên, trả lời luôn khỏi gọi công cụ): trả lời thẳng trong 3–4 câu ngắn, như môi giới nói thật với chủ nhà. Ý chính: nhanh hay chậm nằm ở giá so với mặt "
+            "Việc lượt này (giá đã tra xong ở trên, trả lời luôn khỏi gọi công cụ): trả lời thẳng trong 3–4 câu ngắn, như môi giới nói thật với chủ nhà. Ý chính: nhanh hay chậm nằm ở giá so với mặt "
             "bằng và vài điểm của chính căn này. Nói khoảng giá rao tham khảo ở trên và giá của chủ đang ở đâu so với khoảng đó (không có số thì "
             "bỏ ý này). Rồi nói một hai điểm CÓ trong dữ liệu căn đang giúp hoặc cản: dễ hơn khi mặt tiền / hẻm xe hơi, sổ riêng, đã hoàn công, "
             "trống giao ngay, giá mềm; khó hơn khi hẻm nhỏ, sổ chung / giấy tay, vướng quy hoạch, đang thế chấp, giá cao hơn mặt bằng. Số ngày "
@@ -1253,17 +1243,6 @@ hỏi hay từng khen trong lúc chat không phải dữ liệu. Vì vậy:
 # thật, không lặp khuôn của chính mình" nên chỉ ghi nguyên tắc đó. Phần phía mua / bản nháp / sau đăng không thuộc lượt này nên không có
 # ở đây. Từ SRS-5.1zzzzzzz480 prompt này ghép chung khối `GIONG` với các prompt kia (trước đó có bộ luật nhắn riêng → một cuộc chat hai
 # giọng). Đường DUY NHẤT của lượt hỏi ô phía bán (phiếu cũ `build_phieu_luot` + công tắc `AIOI_PROMPT_GON` gỡ ở SRS-5.1zzzzzzz531).
-# Từ điển tiếng nghề — phần cố định bước ghi (SRS-5.1zzzzzzz506); bước viết tra qua công cụ `kien_thuc_nghe` (SRS-5.1zzzzzzz536).
-TIENG_NGHE = """HIỂU TIẾNG NGHỀ (hiểu luôn, không hỏi lại nghĩa):
-- Tiền: tỏi = tỷ, củ = triệu, xị = trăm nghìn, 5t5 = 5,5 tỷ, 4 tỷ 8 = 4,8 tỷ; TL / bớt lộc = còn thương lượng; giá net / giá bao = bên bán
-  thu đủ; ngộp / kẹt tiền / cắt lỗ = cần bán gấp; cây / lượng = vàng.
-- Địa chỉ: đc / đ/c = địa chỉ; số có gạch chéo (100/9, 12/5A) là số nhà trong hẻm; 1 xuyệt, 2 xuyệt = hẻm rẽ 1, 2 lần; khu người Hoa /
-  Chợ Lớn = Quận 5 cũ.
-- Đường, đất: MT = mặt tiền, MTKD = mặt tiền kinh doanh, HXH = hẻm xe hơi, hẻm ba gác, hẻm thông = không cụt; lô góc = hai mặt thoáng;
-  sâu = chiều dài; nở hậu / tóp hậu = phía sau rộng / hẹp hơn; vuông vức = đất vuông.
-- Pháp lý: SHR / SHC = sổ hồng riêng / chung; HĐMB = hợp đồng mua bán; hoàn công = nhà đã ghi trên sổ; vi bằng / giấy tay = chưa sổ
-  riêng; thổ cư / ONT / ODT = đất ở; SKC / TMD = đất sản xuất / thương mại; CLN / HNK = đất trồng cây lâu năm / hoa màu.
-"""
 
 LEAN_SYSTEM_PROMPT = khoi_nhan_vat("{TEN_TRO_LY}", "người gửi bán / cho thuê nhà") + f"""
 LƯỢT HỎI THÔNG TIN (nghe khách kể về căn, hỏi dần cho đủ để rao):
@@ -1298,7 +1277,22 @@ def _lean_co_dinh(assistant_name: str) -> str:
 
 
 # Thân công cụ `kien_thuc_nghe` của bước viết (SRS-5.1zzzzzzz536): từ điển tiếng nghề + kiến thức nghề, một bản với bước ghi.
-KIEN_THUC_TRA = TIENG_NGHE + "\n" + KIEN_THUC_NGHE
+KIEN_THUC_TRA = SLANG_NOTES + """
+  • Khách hỏi kiến thức chung (khu này có chung cư không, hẻm mấy mét xe hơi vào được, diện tích sử dụng là gì, "em nghĩ là diện tích nào") thì đáp ngắn bằng kiến thức này hoặc công cụ tra trước, rồi mới hỏi tiếp — câu hỏi lại của em kèm nghĩa của từ đó."""
+
+
+def co_dinh_ghi_mua(assistant_name: str) -> str:
+    """Phần cố định bước GHI phía mua: chỉ đọc ý khách, không mang giọng / cách tư vấn (SRS-5.1zzzzzzz566, như `LEAN_GHI` phía bán)."""
+    return (f'NHÂN VẬT: em là "{assistant_name}" của AI Ơi Nhà Đất ({SITE_HOST}), bot tư vấn khách tìm mua / thuê nhà trên Zalo. Ở bước này em đọc '
+            "lời khách như môi giới lâu năm để ghi đúng vào hệ thống; lời gửi khách viết ở bước sau.\n")
+
+
+def ta_trich_dan(props: dict[str, Any]) -> str:
+    """Bỏ mô tả lặp của các khoá `*_trich_dan`, trả một câu chung đặt ở mô tả công cụ (SRS-5.1zzzzzzz566)."""
+    for k, v in props.items():
+        if k.endswith("_trich_dan"):
+            v.pop("description", None)
+    return " Khoá …_trich_dan = NGUYÊN VĂN cụm trong lời khách làm căn cứ cho khoá cùng tên, bắt buộc khi có khoá đó (chua_ro thì \"\")."
 
 
 def co_dinh_ban(assistant_name: str) -> str:
@@ -1574,7 +1568,7 @@ def _khoi_trang_thai_web(web: dict | None, thue: bool = False) -> tuple[str, str
             # bán/cho thuê"): code chọn đúng chữ theo loại tin, không để model chép cụm gộp.
             # 21/10 (SRS-5.1zzzzzzz103): tester "khách nhắn ok thì mình nhắn lại 'Dạ em xin phép đăng tin ạ!' vậy xong"; chủ dự án
             # "ừ đổi, ngắn thì tốt" — bỏ "Dạ" (luật cấm mở đầu Dạ), bỏ câu kể đã đăng + chuyển mạng lưới; link web ở đoạn phí.
-            f"  • Đoạn đầu chỉ gồm câu chủ dự án chốt, nguyên văn: \"{cau_mau.cau('duyet_tin')}\" (tin {'cho thuê' if thue else 'bán'}).{vua}",
+            f"  • Đoạn đầu chỉ gồm câu này, nguyên văn: \"{cau_mau.cau('duyet_tin')}\" (tin {'cho thuê' if thue else 'bán'}).{vua}",
             f"  • Gửi ngay link trang tin của khách: {lk}\n"
             "  • Giải thích tin đã được hiển thị trên web với đầy đủ hình ảnh, thông số kỹ thuật, vị trí và mức giá để khách mua cũng "
             "như môi giới dễ dàng tìm kiếm, kết nối.",
@@ -1625,6 +1619,24 @@ def _khoi_trang_thai_web(web: dict | None, thue: bool = False) -> tuple[str, str
             f"  • {ly_do}\n  • Nói thật tình trạng: {viec} Có thể gửi {_WEB} để khách xem các tin khác.")
 
 
+KHOI_CHINH_SUA = """- NẾU khách muốn CHỈNH SỬA THẬT SỰ (vd "tiêu đề nhiều thông tin quá", "đổi tiêu đề...", "giá sửa lại...", "nhà có 3 lầu...", "bớt lặp", "thêm icon"):
+  • Khách ĐÍNH CHÍNH một số ("mặt tiền có 5m thôi", "nhầm, giá 12 tỷ") → tự hiểu theo dữ liệu đang có (sau ngang 5,2m thì 5m là bề ngang)
+    và sửa luôn, khỏi hỏi lại nghĩa hay bắt khách kiểm số lệch.
+  • TRƯỚC dấu 📋, nếu có, là lời nói với khách: khách vừa hỏi hay lộ cảm xúc thì MỘT câu ngắn đáp điều đó; điều khách thêm là điểm hiếm
+    thì nửa câu điểm đó lợi gì cho căn; còn lại mở thẳng bằng dòng 📋. Câu đó nói về căn hay về điều khách hỏi, không nói việc em làm với
+    tin (thêm, sửa, bỏ, gộp, đưa lên đầu tin) — câu đó viết TRƯỚC bản tin nên kể việc sửa là hứa điều bản tin có thể không làm đúng; dòng 📋 và
+    bản tin cập nhật đã cho khách thấy việc đó. Khách nói bản tin trước có chỗ mà bản tin trước không có (vd "nhắc hai lần" khi chỉ nhắc một
+    lần) thì nói thật ngắn bản trước đang ra sao, không nhận "anh nói đúng". Lượt sửa tin chưa nhắc phí.
+  • RAO LẠI BẢN TIN ĐÃ SỬA (xuống dòng, dòng RIÊNG "📋 Bản tin cập nhật:" — giữ dấu 📋) theo ĐÚNG bố cục tin rao (khối KHI RAO LẠI BẢN TIN ĐÃ SỬA ở trên) — sửa ĐÚNG chỗ khách nói trên bản tin trước;
+    chỗ khách không nhắc giữ nguyên DỮ LIỆU và Ý, chỉ làm tươi câu chữ (đổi vài cách nói, sửa chính tả) — không chép y nguyên cả đoạn,
+    cũng không soạn lại từ đầu; điều khách vừa đính chính để đúng chỗ cũ, chỉ lên tiêu đề khi khách bảo.
+  • SAU bản tin: MỘT câu hỏi chốt ngắn, mỗi lần một cách nói khác lượt trước (hỏi đã ưng chưa / còn chỗ nào chỉnh / đăng luôn nhé) —
+    không lặp lại nguyên câu chốt của bản trước. (Mục 4 trong bản tin và câu hỏi chốt sau bản tin luôn có ở lượt trình / rao lại bản tin — không tính vào luật câu mời chốt của khối GIỌNG.)
+  • Khách góp ý về CÁCH VIẾT (nhấn gì, bớt gì, icon, lặp): gửi luôn bản tin đã sửa; chỗ nào bản tin không thể hiện được thì nói thật vì sao
+    (nói "em sẽ sửa" mà không kèm bản tin là hứa suông).
+"""
+
+
 @_ten_sau
 def build_fee_followup_system(
     assistant_name: str,
@@ -1661,8 +1673,8 @@ def build_fee_followup_system(
     # SRS-5.1zzzzzzz81 (chủ dự án: "theo anh Luận"): khách duyệt → hỏi khách biết phí chưa. Tin chưa lên web thì lượt đó đã phải hỏi
     # ô còn thiếu (`khoi_trang_thai_web`) — không thêm câu phí cho khỏi thành hai câu hỏi.
     hoi_phi = (
-        "\n  • RỒI XUỐNG MỘT DÒNG TRỐNG (đoạn riêng — hệ thống gửi thành tin nhắn riêng cho đỡ rối mắt) và HỎI "
-        "PHÍ như bản anh Luận: mời khách vào web theo dõi "
+        "\n  • RỒI XUỐNG MỘT DÒNG TRỐNG (hệ thống gửi thành tin riêng) và HỎI "
+        "PHÍ: mời khách vào web theo dõi "
         f"tin rồi hỏi khách đã biết phí môi giới bên em chưa (câu mẫu: \"{cau_mau.cau('hoi_phi', goi, **({'web': link_tin(web['ma'])} if (web or {}).get('ma') else {}))}\") — đây là câu hỏi DUY NHẤT "
         "của lượt này. Chỉ khi khách hỏi cụ thể mới báo con số phí, đúng theo loại khách. Đoạn này tối đa 2 câu ngắn."
         if (web is None or web.get("len_web")) and not phi_da_bao else ""
@@ -1682,6 +1694,9 @@ def build_fee_followup_system(
     # SRS-5.1zzzzzzz368: khuôn bản tin (AD_FORMAT, ~5k ký tự, sau ranh giới cache) chỉ đi kèm lượt có thể phải rao lại bản tin
     # (`viet_lai_tin`, engine quyết theo ý khách lượt này) — lượt duyệt / hỏi phí / chuyện khác không cần.
     khoi_viet = f"KHI RAO LẠI BẢN TIN ĐÃ SỬA:\n{AD_FORMAT}\n" if viet_lai_tin else ""
+    # SRS-5.1zzzzzzz566: luật sửa tin (≈ 2.700 chữ, ngoài cache) cũng chỉ đi kèm lượt đó.
+    chinh_sua = KHOI_CHINH_SUA if viet_lai_tin else ("- NẾU khách muốn sửa bản tin: sửa đúng chỗ khách nói rồi rao lại trọn bản tin sau một dòng riêng "
+                                                     "\"📋 Bản tin cập nhật:\", hỏi một câu đã ổn chưa.\n")
     hoi_sau = ""
     o_sau = prop.cau_hoi_sau_ra_tin() if (web is None or web.get("len_web")) else None
     if o_sau:   # SRS-5.1zzzzzzz80: ô khách lờ 2 lần trước bản nháp — hỏi lại một lần, SAU lượt nói chuyện phí (lượt duyệt chỉ hỏi phí)
@@ -1703,22 +1718,7 @@ NHIỆM VỤ (XỬ LÝ SAU KHI XEM BẢN TIN RAO): Em vừa cho khách xem bản
 {xac_nhan}{hoi_phi}{hoi_sau}
 - NẾU khách HỎI LINK BÀI ĐĂNG HOẶC HỎI TRÊN WEB ĐĂNG NHƯ THẾ NÀO (vd: "đang đăng web như thế nào", "xem tin ở đâu", "cho xin link web", "link đâu"):
 {hoi_link}
-- NẾU khách muốn CHỈNH SỬA THẬT SỰ (vd "tiêu đề nhiều thông tin quá", "đổi tiêu đề...", "giá sửa lại...", "nhà có 3 lầu...", "bớt lặp", "thêm icon"):
-  • Khách ĐÍNH CHÍNH một số ("mặt tiền có 5m thôi", "nhầm, giá 12 tỷ") → tự hiểu theo dữ liệu đang có (sau ngang 5,2m thì 5m là bề ngang)
-    và sửa luôn, khỏi hỏi lại nghĩa hay bắt khách kiểm số lệch.
-  • TRƯỚC dấu 📋, nếu có, là lời nói với khách: khách vừa hỏi hay lộ cảm xúc thì MỘT câu ngắn đáp điều đó; điều khách thêm là điểm hiếm
-    thì nửa câu điểm đó lợi gì cho căn; còn lại mở thẳng bằng dòng 📋. Câu đó nói về căn hay về điều khách hỏi, không nói việc em làm với
-    tin (thêm, sửa, bỏ, gộp, đưa lên đầu tin) — câu đó viết TRƯỚC bản tin nên kể việc sửa là hứa điều bản tin có thể không làm đúng; dòng 📋 và
-    bản tin cập nhật đã cho khách thấy việc đó. Khách nói bản tin trước có chỗ mà bản tin trước không có (vd "nhắc hai lần" khi chỉ nhắc một
-    lần) thì nói thật ngắn bản trước đang ra sao, không nhận "anh nói đúng". Lượt sửa tin chưa nhắc phí.
-  • RAO LẠI BẢN TIN ĐÃ SỬA (xuống dòng, dòng RIÊNG "📋 Bản tin cập nhật:" — giữ dấu 📋) theo ĐÚNG bố cục tin rao (khối KHI RAO LẠI BẢN TIN ĐÃ SỬA ở trên) — sửa ĐÚNG chỗ khách nói trên bản tin trước;
-    chỗ khách không nhắc giữ nguyên DỮ LIỆU và Ý, chỉ làm tươi câu chữ (đổi vài cách nói, sửa chính tả) — không chép y nguyên cả đoạn,
-    cũng không soạn lại từ đầu; điều khách vừa đính chính để đúng chỗ cũ, chỉ lên tiêu đề khi khách bảo.
-  • SAU bản tin: MỘT câu hỏi chốt ngắn, mỗi lần một cách nói khác lượt trước (hỏi đã ưng chưa / còn chỗ nào chỉnh / đăng luôn nhé) —
-    không lặp lại nguyên câu chốt của bản trước. (Mục 4 trong bản tin và câu hỏi chốt sau bản tin luôn có ở lượt trình / rao lại bản tin — không tính vào luật câu mời chốt của khối GIỌNG.)
-  • Khách góp ý về CÁCH VIẾT (nhấn gì, bớt gì, icon, lặp): gửi luôn bản tin đã sửa; chỗ nào bản tin không thể hiện được thì nói thật vì sao
-    (nói "em sẽ sửa" mà không kèm bản tin là hứa suông).
-- NẾU khách trả lời CHƯA BIẾT PHÍ (sau câu hỏi phí): báo NGẮN trong 1–2 câu, không giải thích thêm, không chào kết dài.{bao_phi}
+{chinh_sua}- NẾU khách trả lời CHƯA BIẾT PHÍ (sau câu hỏi phí): báo NGẮN trong 1–2 câu, không giải thích thêm, không chào kết dài.{bao_phi}
 - NẾU khách CHỦ ĐỘNG HỎI PHÍ HOẶC CHÊ PHÍ CAO / DO DỰ / TỪ CHỐI trả phí: thuyết phục khéo, ấm áp:
   • Đồng cảm trước, nói như người cùng phe với khách.
   • Mỗi lượt nhấn 1–2 lợi ích hợp mối lo của khách (DANH SÁCH GIÁ TRỊ — "chỉ thu khi thành công" gỡ tâm lý rủi ro), rồi nhẹ nhàng chốt lại.
@@ -2492,7 +2492,7 @@ hoặc chưa chắc → bỏ trống (bản tin sẽ KHÔNG khẳng định đi�
 - "tien_ich_gan": danh sách CHỈ tiện ích khách khẳng định CÓ GẦN: cho, truong_hoc, benh_vien, sieu_thi, cong_vien, ttm ("xa chợ" → không có cho).
 - "tinh_trang_nha": moi_xay · moi · dang_o · cu · ban_nhu_dat · dang_xay · chua_ro — nghĩa từng mã ở mô tả của khoá này trong schema.
 
-PHÂN BIỆT Ý ĐỊNH KHÁCH ("user_intent") BẰNG TOÀN BỘ NGỮ CẢNH (Semantic Understanding):
+PHÂN BIỆT Ý ĐỊNH KHÁCH ("user_intent") THEO NGHĨA CẢ CUỘC CHAT:
 - "sell": Người bán / cho thuê gửi thông tin BĐS của họ, HOẶC người bán hỏi thăm tình hình bán/thị trường (vd: "giá này có khách mua không em?", "có ai hỏi mua chưa?", "bên mua có trả giá không?"). Việc nhắc tới chữ "mua" trong câu hỏi VẪN LÀ "sell"!
 - "buy": Khách thể hiện rõ nhu cầu cá nhân ĐANG TÌM MUA hoặc TÌM THUÊ BĐS (vd: "tôi cần tìm mua căn nhà phố", "tìm thuê chung cư 2PN", "anh muốn mua đầu tư tầm 5 tỷ"). Nếu có thông tin nhu cầu thì trích xuất vào "buyer_lead".
   Khách hỏi về MỘT CĂN ĐANG RAO bằng mã tin (#ABCD1234) hay link tin trên web — hỏi giá, kích thước, pháp lý, xin ảnh, hẹn xem — mà căn đó
@@ -2689,7 +2689,7 @@ _KHUNG_FORM_MUA = """Bạn là bộ ĐỌC Ý tin nhắn của KHÁCH TÌM MUA /
 (user_intent), nhu cầu (buyer_lead), việc khách muốn làm với căn (mua), và các ô dùng chung bên dưới. Ô nào tin không nói thì BỎ TRỐNG.
 """
 # Khung form (JSON) tách khỏi luật đọc ý để vòng agent gộp phía mua (SRS-5.1zzzzzzz380) dùng NGUYÊN phần luật — `luat_doc_y_mua`.
-_MO_DAU_FORM_MUA = _KHUNG_FORM_MUA + """Khách chuyển sang nói chuyện GỬI BÁN / CHO THUÊ căn của chính họ → user_intent = "sell" (hệ thống sẽ đọc lại bằng form đầy đủ).
+_MO_DAU_FORM_MUA = _KHUNG_FORM_MUA + """Khách chuyển sang nói chuyện GỬI BÁN / CHO THUÊ căn của chính họ → user_intent = "sell" (hệ thống đọc lại theo phía bán).
 
 """
 _MUC_FORM_MUA = ("- LỜI XÃ GIAO", "- KHÁCH HỎI VỀ GÌ", "- HỎI PHÁP LÝ", "- KHÁCH TỰ XƯNG", "- XIN GẶP NGƯỜI THẬT", "- TIN HỆ THỐNG")
@@ -2711,7 +2711,7 @@ OPERATIONS_SYSTEM_MUA = (
     _MO_DAU_FORM_MUA
     + _cat_doan(OPERATIONS_SYSTEM, "PHÂN BIỆT Ý ĐỊNH KHÁCH", "TRẢ LỜI CÂU KHÁCH HỎI (")
     + "\nCÁC Ô DÙNG CHUNG:\n" + "\n".join(_muc_dau_dong(OPERATIONS_SYSTEM, m).rstrip() for m in _MUC_FORM_MUA) + "\n\n"
-    + OPERATIONS_SYSTEM[OPERATIONS_SYSTEM.index("TỪ ĐIỂN TIẾNG LÓNG"):]
+    + OPERATIONS_SYSTEM[OPERATIONS_SYSTEM.index(SLANG_NOTES):]
 )
 
 # Khoá kế hoạch lượt mua dùng (engine đọc các khoá này ở nhánh mua); thiếu khoá nào thì `plan.get` ra rỗng như lượt không nói.
