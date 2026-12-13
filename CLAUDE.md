@@ -16,6 +16,11 @@ Luận điểm: *listing chỉ là mồi, giao dịch xảy ra trong cuộc trò
 - **Doanh thu 100% phía bán**: CCRB 1%, NMG 0,5% giá trị giao dịch; cho thuê 0,75 tháng tiền thuê. Một nguồn: `prompts.muc_phi`.
 - **Vùng nhận tin**: TP.HCM, Bình Dương, Bà Rịa – Vũng Tàu, Long An, Tây Ninh, Đồng Nai (không nhận Bình Phước cũ). Một nguồn: `prompts.VUNG_NHAN_TIN`.
 
+### Ưu tiên hiện tại (chủ dự án 13/12/2026)
+
+**Tập trung làm chatbot tối ưu theo công nghệ mới nhất.** Chưa có khách mua thật. Việc khác (web, SEO, dữ liệu tin, CRM) chỉ làm khi chủ dự án giao hoặc khi hỏng làm kẹt bot.
+Đề xuất kỹ thuật mới (model, gọi công cụ, trí nhớ, cache, tìm theo nghĩa…) thì tra tài liệu chính thức mới nhất trước, đừng dựa vào trí nhớ; vẫn theo luật §6.2.
+
 ## 2. Bộ tài liệu BA (nguồn sự thật)
 
 Thứ tự đọc = thứ tự phụ thuộc. Tài liệu sau **không được mâu thuẫn** tài liệu trước.
@@ -107,6 +112,7 @@ Chi tiết (ghi ô tin, dự án, địa chỉ, bản nháp, giọng, phí, phí
 ### 6.3 Quyết định chủ dự án — không đưa ra bàn lại, không chấm là lỗi khi review
 
 - Supabase gói Free (không sao lưu) và bridge zca-js trên Zalo clone.
+- Tin thử (`mogi_thu`, `seed_thu`) cứ để hiện trên web và cho bot gợi, vì chưa có khách mua thật (13/12/2026) — đừng ẩn, đừng hỏi lại; xem lại khi có khách mua thật.
 - Văn tin rao thêm ý chung ("phù hợp ở kết hợp kinh doanh") — "kệ". Lời chat suy từ dữ kiện khách nói ("hẻm 3m thì ô tô nhỏ vào được") là OK.
 - Theo bản anh Luận: khách duyệt bản nháp thì hỏi "có biết phí môi giới chưa"; gửi model 30 tin gần nhất. Khẳng định thị trường / đoán ý người mua: "để đó, ổn".
 - Hạng Đồng / Bạc / Vàng trong prompt: GIỮ.
