@@ -64,6 +64,12 @@ def _kc(m: Any) -> str:
     return f"cách khoảng {max(50, round(m / 50) * 50)} m" if m < 1000 else f"cách khoảng {m / 1000:.1f} km".replace(".", ",")
 
 
+def _moi_m2(v: Any) -> str:
+    """Đơn giá mỗi m²: "85 triệu"; giá thuê dưới 5 triệu giữ số lẻ ("250 nghìn") — làm tròn triệu thành 0 (SRS-5.1zzzzzzz559)."""
+    v = float(v)
+    return f"{round(v / 1e6)} triệu" if v >= 5e6 else tien(v)
+
+
 def dong_can(c: dict, giao_dich: bool = False) -> str:
     """Một dòng dữ kiện về một căn gần (không số nhà)."""
     phan = [f"#{c.get('code')}", ", ".join(x for x in (c.get("street"), c.get("ward")) if x)]
@@ -74,7 +80,7 @@ def dong_can(c: dict, giao_dich: bool = False) -> str:
     if c.get("area_m2"):
         phan.append(f"{float(c['area_m2']):g} m²")
     if c.get("price_vnd"):
-        dg = f" (khoảng {round(c['price_per_m2_vnd'] / 1_000_000)} triệu/m²)" if c.get("price_per_m2_vnd") else ""
+        dg = f" (khoảng {_moi_m2(c['price_per_m2_vnd'])}/m²)" if c.get("price_per_m2_vnd") else ""
         phan.append(("giá rao lúc đó " if giao_dich else "rao ") + tien(c["price_vnd"]) + dg)
     if giao_dich:
         phan.append("ĐÃ CỌC" if c.get("status") == "da_coc" else "ĐÃ CHỐT")
@@ -91,7 +97,7 @@ def muc_lech(kq: dict) -> dict | None:
         return None
     lech = float(g) / float(tv) - 1
     muc = "ngang" if abs(lech) < NGUONG_NGANG else "nhinh" if lech > 0 else "mem"
-    return {"muc": muc, "pt": round(abs(lech) * 100), "chu": round(float(g) / 1e6), "tv": round(float(tv) / 1e6), "n": n,
+    return {"muc": muc, "pt": round(abs(lech) * 100), "chu": _moi_m2(g), "tv": _moi_m2(tv), "n": n,
             "loi_vao": LOI_VAO.get(chu.get("access_type") or "", "")}
 
 
@@ -103,8 +109,8 @@ def dong_nhan_xet(m: dict | None) -> str:
     cau = {"ngang": "giá mình đang sát mặt bằng rao quanh khu",
            "nhinh": f"giá mình đang nhỉnh hơn mặt bằng rao quanh khu khoảng {m['pt']}%",
            "mem": f"giá mình đang mềm hơn mặt bằng rao quanh khu khoảng {m['pt']}%"}[m["muc"]]
-    return (f"NHẬN XÉT GIÁ (hệ thống tính — được nói NHẸ, đúng MỘT câu): đơn giá rao của chủ khoảng {m['chu']} triệu/m², trung vị {m['n']} "
-            f"căn cùng loại{(' ' + m['loi_vao']) if m['loi_vao'] else ''} đang rao quanh đây khoảng {m['tv']} triệu/m² → ý: \"{cau}\". "
+    return (f"NHẬN XÉT GIÁ (hệ thống tính — được nói NHẸ, đúng MỘT câu): đơn giá rao của chủ khoảng {m['chu']}/m², trung vị {m['n']} "
+            f"căn cùng loại{(' ' + m['loi_vao']) if m['loi_vao'] else ''} đang rao quanh đây khoảng {m['tv']}/m² → ý: \"{cau}\". "
             "Nói đây là so với giá RAO (chưa phải giá bán thật), chỉ để anh/chị tham khảo; KHÔNG đưa con số giá "
             "mới, KHÔNG khuyên tăng / giảm, KHÔNG đoán dễ bán / khó bán.\n")
 
@@ -144,7 +150,6 @@ def dong_don_gia_gan(kq: dict) -> str:
     dg = kq.get("don_gia") or {}
     if int(dg.get("n") or 0) < TOI_THIEU_DON_GIA or not dg.get("min") or not dg.get("max"):
         return ""
-    tr = lambda v: round(float(v) / 1_000_000)  # noqa: E731
     return (f"- Đơn giá các căn CÙNG LOẠI ĐANG RAO trong bán kính {BAN_KINH_M // 1000} km ({dg['n']} căn, giá rao — chưa phải giá giao dịch): "
-            f"{tr(dg['min'])} – {tr(dg['max'])} triệu/m², trung vị khoảng {tr(dg['trung_vi'])} triệu/m². Số này ưu tiên hơn bảng ước lượng "
+            f"{_moi_m2(dg['min'])} – {_moi_m2(dg['max'])}/m², trung vị khoảng {_moi_m2(dg['trung_vi'])}/m². Số này ưu tiên hơn bảng ước lượng "
             "theo vùng.\n")

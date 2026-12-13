@@ -24,6 +24,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Callable, Any, TYPE_CHECKING
 
+from .chu import doc_so
 from .kho_anh import BUCKET_CONG_KHAI, BUCKET_RIENG, la_uuid
 from .mua import KhoNguoiMua
 from .revenue import ti_le_phi_chot
@@ -221,9 +222,9 @@ def cot_tu_o(fields: dict[str, Any]) -> dict[str, Any]:
     nam = re.fullmatch(r"\s*(?:năm\s*)?((?:19|20)\d{2})\s*", str(fields.get("nam_xay") or ""), re.IGNORECASE)
     if nam and 1950 <= int(nam.group(1)) <= date.today().year:
         ra["year_built"] = int(nam.group(1))
-    dt = re.fullmatch(r"\s*(\d+(?:[.,]\d+)?)\s*(?:m2|m²|m\s*vuông)?\s*", str(fields.get("dien_tich_nha") or ""), re.IGNORECASE)
+    dt = re.fullmatch(r"\s*(\d+(?:[.,]\d+)*)\s*(?:m2|m²|m\s*vuông)?\s*", str(fields.get("dien_tich_nha") or ""), re.IGNORECASE)
     if dt:
-        so = float(dt.group(1).replace(",", "."))
+        so = doc_so(dt.group(1)) or 0
         if 5 <= so <= 100_000:
             ra["built_area_m2"] = int(so) if so.is_integer() else so
     return ra
@@ -246,6 +247,17 @@ def ma_trang_thai(trang_thai: str | None, db_hien_tai: str | None) -> str | None
 def trang_thai_tu_db(ma: str | None, la_thue: bool = False) -> str:
     chu = DB_SANG_TRANG_THAI.get(ma or "", "đang bán")
     return "đã cho thuê" if chu == "đã bán" and la_thue else chu
+
+
+def trang_thai_ve_phien(conv: Any, li: Any, doi: str | None, ma_db: str | None) -> None:
+    """Sau khi ghi: DB là nguồn trạng thái — đưa về căn vừa lưu và căn cùng id ở phiên thật khi `conv` là bản chụp (SRS-5.1zzzzzzz559).
+    Lời khách chưa áp được ("đã cọc" khi tin chưa hiện) giữ lại chờ lần ghi sau."""
+    ma_doi = TRANG_THAI_SANG_DB.get(doi or "")
+    for x in [li, *(g for g in getattr(conv, "_goc", conv).listings if g is not li and g.listing_id == li.listing_id)]:
+        if x.doi_trang_thai == doi and ma_doi in (None, ma_db):
+            x.doi_trang_thai = None
+        if x.doi_trang_thai is None and TRANG_THAI_SANG_DB.get(x.status) != (ma_db if ma_db in DB_SANG_TRANG_THAI else None):
+            x.status = trang_thai_tu_db(ma_db, x.prop.is_rental)
 def so_m2(fields: dict[str, str], thue: bool = False) -> float | None:
     """Diện tích (m²) cột `listings.area_m2`: ĐẤT trước (`dien_tich_dat`), rồi `dien_tich`, rồi `kich_thuoc`. Ô mang dạng ngang x dài
     ("4,5x11") thì tính tích — bắn thử 19/10: `dien_tich_dat` = "4,5x11" thành 4,5 m², `dien_tich` = sàn 170 m² thành diện tích
@@ -255,7 +267,7 @@ def so_m2(fields: dict[str, str], thue: bool = False) -> float | None:
         s = str(fields.get(k) or "")
         # SRS-5.1zzzzzzz530 (audit luồng rao bán 20/11, kịch bản H): ô `dien_tich` = "4x16" lên cột thành 4 m² (lấy số đầu) — docstring
         # nói tính tích mà code không làm. Ô dạng ngang x dài (không kèm số m² riêng) → tích; có số m² ghi rõ thì dùng số m² đó.
-        m2 = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:m2|m²|mét vuông|met vuong)", s, re.I)
+        m2 = re.search(r"(\d+(?:[.,]\d+)*)\s*(?:m2|m²|m\s*vuông|mét vuông|met vuong)", s, re.I)
         nhan = re.search(r"(\d+(?:[.,]\d+)?)\s*m?\s*[x×*]\s*(\d+(?:[.,]\d+)?)", s, re.I)
         if nhan and not m2:
             v = float(nhan.group(1).replace(",", ".")) * float(nhan.group(2).replace(",", "."))
@@ -266,12 +278,12 @@ def so_m2(fields: dict[str, str], thue: bool = False) -> float | None:
         # số AI bóc (`dien_tich_tu_kich_thuoc`).
         # SRS-5.1zzzzzzz545 (rà lại 544): ô hai số mà số đầu đúng là diện tích ("80 (công nhận 75)") vẫn lấy số đầu — chỉ bỏ khi số đầu nhỏ hơn
         # 10 (không thể là diện tích một căn) hoặc trùng bề ngang / dài / hậu AI đã bóc (là kích thước).
-        so = re.findall(r"\d+(?:[.,]\d+)?", s)
+        so = re.findall(r"\d+(?:[.,]\d+)*", s)
         kich_thuoc = {x for x in (so_met(fields.get(k)) for k in ("mat_tien", "dai_m", "hau_m")) if x}
         if m2:
-            v = float(m2.group(1).replace(",", "."))
+            v = doc_so(m2.group(1)) or 0
         elif so:
-            v = float(so[0].replace(",", "."))
+            v = doc_so(so[0]) or 0
             if len(so) >= 2 and (v < 10 or v in kich_thuoc):
                 continue
         else:
@@ -1059,6 +1071,7 @@ class SupabaseConversationStore(KhoNguoiMua):
             log.warning("Không chụp được hội thoại để lưu nền (%s) — lưu ngay", type(e).__name__)
             self.save(conv)
             return
+        chup._goc = conv   # SRS-5.1zzzzzzz559: trạng thái đọc từ DB phải về phiên thật, không chỉ bản chụp
         self._hang_luu(conv.user_key).put(chup)
 
     def save(self, conv: Conversation) -> None:
@@ -1164,7 +1177,7 @@ class SupabaseConversationStore(KhoNguoiMua):
                 # Tin trên DB mang ĐÚNG id của Listing (uuid) — thư mục ảnh trên Storage là `<uuid>/…` và ràng buộc
                 # listing_media_duong_dan_theo_uuid đòi khớp (SRS-5.1zzzzzzz56). Tin cũ tạo trước bản này: tìm theo code.
                 lid_mong = str(uuid.UUID(li.listing_id)) if la_uuid(li.listing_id) else None
-                cot_doc = "id,status,price_source,ward_source,property_type_source"
+                cot_doc = "id,status,price_source,ward_source,property_type_source,deal,area_m2,boc_tach"
                 existing = self._get(f"listings?id=eq.{lid_mong}&select={cot_doc}") if lid_mong else []
                 if not existing:
                     existing = self._get(f"listings?seller_id=eq.{seller_id}&code=eq.{listing_payload['code']}&select={cot_doc}")
@@ -1185,10 +1198,16 @@ class SupabaseConversationStore(KhoNguoiMua):
                         if existing[0].get(nguon) in ("admin", "admin_xac_minh"):   # admin_xac_minh: OPEN-31, SRS-5.1zzzzzzz241
                             for c in cots:
                                 listing_payload.pop(c, None)
-                    ma = "an" if ngoai_vung else ma_trang_thai(getattr(li, "status", None), existing[0].get("status"))
+                    # SRS-5.1zzzzzzz559: diện tích khách không đổi so với lần ghi trước thì giữ cột (admin có thể đã sửa tay)
+                    if existing[0].get("area_m2") and dt == so_m2(existing[0].get("boc_tach") or {}, existing[0].get("deal") == "cho_thue"):
+                        listing_payload.pop("area_m2", None)
+                    # SRS-5.1zzzzzzz559: chỉ ghi trạng thái khi khách vừa đổi; không thì lấy trạng thái DB về phiên (admin ẩn / chốt không bị lật)
+                    ma = "an" if ngoai_vung else ma_trang_thai(li.doi_trang_thai, existing[0].get("status")) if li.doi_trang_thai else None
                     if ma:
                         listing_payload["status"] = ma
+                    doi = li.doi_trang_thai
                     self._patch(f"listings?id=eq.{lid}", listing_payload)
+                    trang_thai_ve_phien(conv, li, doi, ma or existing[0].get("status"))
                     gia_chot = (li.prop.fields.get("gia_chot") or "").strip()   # SRS-5.1zzzzzzz456: giá chốt chủ báo trong chat
                     if ma == "da_chot":   # chốt kèo → dòng deals (SRS-5.1zzzzzzz70); báo khách quan tâm do trigger DB lo
                         # SRS-5.1zzzzzzz542 (audit ECC P1-9): căn thuê tính 0,75 tháng tiền thuê, không lấy tỷ lệ bán theo vai.
@@ -1371,6 +1390,7 @@ class SupabaseConversationStore(KhoNguoiMua):
         # SRS-5.1zzzzzzz259: "đang hiển thị" = cùng bộ trạng thái web hiện (`_DB_DANG_HIEN`), không chỉ `dang_ban` — tin khách mua vừa quan tâm
         # (`dang_quan_tam`) bị coi là chưa lên web, bot hỏi chủ nhà duyệt lại tin đang bán.
         return {"len_web": r.get("status") in _DB_DANG_HIEN, "thieu": thieu, "ma": code,   # mã → link trang tin (SRS-5.1zzzzzzz220)
+                "da_go": {"an": "đang ẩn", "da_chot": "đã chốt giao dịch"}.get(r.get("status")),   # SRS-5.1zzzzzzz559
                 "cho_duyet": not thieu and bool(r.get("can_chu_duyet")) and not r.get("chu_duyet_at"),
                 # SRS-5.1zzzzzzz466: căn thứ 6 trở đi của người rao hạng Đồng — hiển thị kèm nhãn "cần kiểm chứng thêm" (SRD §IV.3)
                 "can_kiem_chung": bool(r.get("can_kiem_chung"))}

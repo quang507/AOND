@@ -8,8 +8,11 @@ from __future__ import annotations
 import json
 import functools
 import re
+from dataclasses import replace
 from typing import Any
 
+from .chu import doc_so
+from .dia_danh import so_nha_tach
 from .sdt import che_sdt
 
 from .projects import Project, UnitType, la_chac_chan
@@ -604,10 +607,9 @@ def khoi_kich_hoat_mg(kq: dict | None) -> str:
 SU_THAT_CAN: tuple[tuple[str, tuple[str, ...], str], ...] = (
     # SRS-5.1zzzzzzz435: mã và mô tả lấy từ `schema.LOAI_PHAP_LY` — một nguồn với cột `legal_status`, bản tin và câu hỏi theo sau.
     ("phap_ly_trang_thai", MA_PHAP_LY_AI,
-     "Loại giấy tờ của căn theo NGHĨA cả cuộc trò chuyện, đúng MỘT mã: "
+     "Loại giấy tờ của căn theo nghĩa cả cuộc chat, MỘT mã: "
      + "; ".join(f"{ma} = {l.mo_ta}" for ma, l in LOAI_PHAP_LY.items())
-     + "; mo_ho = khách chỉ nói chung chung (\"pháp lý chuẩn\", \"không phải lo gì\", \"giấy tờ đầy đủ\") mà chưa nói loại giấy nào; "
-       "chua_ro."),
+     + "; mo_ho = chỉ nói chung chung (\"pháp lý chuẩn\", \"giấy tờ đầy đủ\"), chưa nói loại giấy."),
     ("hoan_cong", ("da_hoan_cong", "chua_hoan_cong", "chua_ro"),
      "Nhà trên đất đã hoàn công (nhà đã được ghi vào sổ) chưa, theo nghĩa lời khách: da_hoan_cong; chua_hoan_cong (\"chưa hoàn công\", "
      "\"sổ chưa có nhà\", \"đang làm hoàn công\"); chua_ro. Chỉ nhà có đất riêng."),
@@ -624,9 +626,8 @@ SU_THAT_CAN: tuple[tuple[str, tuple[str, ...], str], ...] = (
     # SRS-5.1zzzzzzz518 (nhận diện 4 và 6 trong docs/agents/fda.md, theo bản anh Luận): hai mã đổi bộ câu hỏi và góc ảnh xin —
     # `ban_nhu_dat` hỏi như đất, `dang_xay` hỏi tiến độ / bàn giao (`schema.Property.core_fields`, `goc_anh_goi_y`).
     ("tinh_trang_nha", ("moi_xay", "moi", "dang_o", "cu", "ban_nhu_dat", "dang_xay", "chua_ro"),
-     "Tình trạng nhà khách nói: moi_xay (khách nói mới xây / vừa xây xong); moi (khách nói nhà mới, mới đẹp, mới sửa mà không nói mới xây); "
-     "dang_o; cu; ban_nhu_dat (khách nói nhà nát / nhà cũ bán theo giá đất / mua về xây mới — thực chất bán đất); dang_xay (nhà đang xây, "
-     "chưa bàn giao, nhà hình thành trong tương lai); chua_ro."),
+     "Tình trạng nhà khách nói: moi_xay = vừa xây xong; moi = mới đẹp, mới sửa mà không nói mới xây; ban_nhu_dat = nhà nát / cũ bán theo "
+     "giá đất; dang_xay = đang xây, chưa bàn giao."),
 )
 _TINH_TRANG_BAN_TIN = {"moi_xay": "mới xây", "moi": "nhà mới (khách nói vậy — KHÔNG ghi mới xây)",
                        "ban_nhu_dat": "nhà cũ, bán theo giá đất — tả đất và vị trí, KHÔNG tả phòng ốc / nội thất",
@@ -1155,8 +1156,10 @@ def khoi_hoi_ve_mua(hoi_ve: str | None) -> str:
     return ""
 
 
-def describe_captured(prop: Property) -> str:
-    """Render every filled field as 'Nhãn: giá trị' lines for the listing-post prompt."""
+def describe_captured(prop: Property, cong_khai: bool = False) -> str:
+    """Render every filled field as 'Nhãn: giá trị' lines for the listing-post prompt. `cong_khai`: lượt viết bản tin — địa chỉ bỏ số nhà."""
+    if cong_khai and (tach := so_nha_tach(prop.fields.get("dia_chi"), prop.fields.get("duong"))):   # SRS-5.1zzzzzzz559
+        prop = replace(prop, fields={**prop.fields, "dia_chi": tach[1]})
     lines: list[str] = []
     if prop.loai_hinh:
         lines.append(f"- {FIELD_LABELS.get('loai_hinh', 'loại hình BĐS')}: {prop.loai_hinh}")
@@ -1327,15 +1330,7 @@ def trong_vung_nhan_tin(tinh: str | None) -> bool:
 def _so_do(s: Any) -> float | None:
     """Con số đầu tiên trong một ô đo ("64m2", "4,5", "1.200 m²" = 1200)."""
     m = re.search(r"\d+(?:[.,]\d+)*", str(s or ""))
-    if not m:
-        return None
-    t = m.group()
-    if re.fullmatch(r"\d{1,3}(?:[.,]\d{3})+", t):   # dấu ngăn nghìn
-        return float(re.sub(r"[.,]", "", t))
-    try:
-        return float(t.replace(",", "."))
-    except ValueError:
-        return None
+    return doc_so(m.group()) if m else None
 
 
 def so_lieu_lech(fields: dict[str, Any]) -> tuple[str, str] | None:
@@ -1514,7 +1509,7 @@ khách duyệt, lượt này chưa nhắc.
 {AD_FORMAT}
 {RANH_GIOI_CACHE}{project_block}{yeu_cau}
 DỮ LIỆU BĐS:
-{describe_captured(prop)}"""
+{describe_captured(prop, cong_khai=True)}"""
 
 
 # Concrete value props (from the SRD) the bot can use to justify the fee when a
@@ -1574,7 +1569,10 @@ def _khoi_trang_thai_web(web: dict | None, thue: bool = False) -> tuple[str, str
     # nhánh SRS-212 / 214 / 240 (kể phường cho khách chọn, hỏi số nhà / gần chợ để tra, ghi tạm "A / B").
     thieu_phuong = "phuong" in thieu
     thieu = [o for o in thieu if o != "phuong"]
-    if "gia" in thieu and web.get("gia_chua_quy"):   # SRS-5.1zzzzzzz520: chủ đã cho giá, hệ thống không quy ra tiền được
+    if web.get("da_go"):   # SRS-5.1zzzzzzz559: admin / chủ đã ẩn hoặc chốt — không hứa "đang hoàn tất để đưa lên"
+        ly_do = f"TIN KHÔNG HIỂN THỊ trên web: tin {web['da_go']} (hệ thống đã kiểm)."
+        viec = "đáp điều khách nói; khách hỏi tới tin thì nói đúng trạng thái này, khách muốn rao lại thì báo em một tiếng."
+    elif "gia" in thieu and web.get("gia_chua_quy"):   # SRS-5.1zzzzzzz520: chủ đã cho giá, hệ thống không quy ra tiền được
         ly_do = (f"TIN CHƯA LÊN WEB (hệ thống đã kiểm): khách đã cho giá \"{web['gia_chua_quy']}\" nhưng web cần giá tính bằng tiền. {cam}")
         viec = ("nói web cần giá bằng tiền, rồi hỏi khách mức giá đó quy ra khoảng bao nhiêu tiền để em rao. Em không tự quy đổi, không "
                 "nêu con số nào khách chưa nói.")
@@ -1713,7 +1711,7 @@ NHIỆM VỤ (XỬ LÝ SAU KHI XEM BẢN TIN RAO): Em vừa cho khách xem bản
 
 {yeu_cau}
 DỮ LIỆU BĐS:
-{describe_captured(prop)}"""
+{describe_captured(prop, cong_khai=True)}"""
 
 
 def dang_cho_thue(prop: Property | None) -> bool:
@@ -2847,10 +2845,9 @@ def operations_schema() -> dict[str, Any]:
             "seller_role": {
                 "type": "string",
                 "enum": ["chu_nha", "luot_song", "moi_gioi", "san", "chu_dau_tu", "nguoi_nha_nho_ban"],
-                "description": "Vai người rao, đọc theo NGHĨA: khách gọi tên vai hoặc nói kiểu chỉ vai đó dùng (\"ae hợp tác\", \"chủ gửi em bán\" → "
-                "moi_gioi; chủ trả hoa hồng → chu_nha). Gọi tên vai: \"a là môi giới\", \"nhà chính chủ\", \"bên sàn\"; cách nói của vai: "
-                "\"hàng độc quyền bên em\", \"khách của em\" → moi_gioi; \"nhà em, hoa hồng 1% cho môi giới\" → chu_nha. \"tôi không phải chính chủ\" "
-                "KHÔNG là chu_nha; người nhà đăng giùm → nguoi_nha_nho_ban. Bỏ trống nếu chưa chắc.",
+                "description": "Vai người rao theo nghĩa: khách gọi tên vai, hoặc nói kiểu chỉ vai đó dùng (\"chủ gửi em bán\", \"hàng độc quyền "
+                "bên em\" → moi_gioi; \"hoa hồng 1% cho môi giới\" → chu_nha). \"Không phải chính chủ\" KHÔNG là chu_nha; đăng giùm người nhà → "
+                "nguoi_nha_nho_ban. Chưa chắc thì bỏ trống.",
             },
             "seller_role_trich_dan": {"type": "string", "description": "Nguyên văn cụm lời khách làm căn cứ cho vai (bắt buộc khi có seller_role); "
                                       "\"a cần đăng tin\", \"nhà em\" KHÔNG phải vai → bỏ trống cả hai."},
@@ -2875,17 +2872,16 @@ def operations_schema() -> dict[str, Any]:
                              "quá, tối nói\"): lúc chủ rảnh lại, dạng \"YYYY-MM-DD HH:MM\" giờ Việt Nam (không nói giờ thì ước như hen_lai_luc)."},
             "tam_dung_trich_dan": {"type": "string", "description": "Nguyên văn cụm chủ báo bận (bắt buộc khi có tam_dung_den)."},
             "khong_co": {"type": "array", "items": {"type": "string", "enum": ["anh", "anh_so"]},
-                         "description": "Thứ chủ nói KHÔNG có hoặc không gửi được, kèm lý do bất kỳ (\"nhà đang cho thuê không vào chụp được\", "
-                         "\"sổ ngân hàng giữ\"): anh = ảnh nhà; anh_so = ảnh sổ. Chủ hẹn gửi sau là hen_lai_luc, không phải khong_co."},
+                         "description": "Thứ chủ nói không có / không gửi được (\"sổ ngân hàng giữ\"): anh = ảnh nhà; anh_so = ảnh sổ. Hẹn gửi "
+                         "sau là hen_lai_luc."},
             "khong_co_trich_dan": {"type": "string", "description": "Nguyên văn cụm chủ nói không có (bắt buộc khi có khong_co)."},
             "ngung_cham": {"type": "boolean", "description": "true khi chủ tỏ ra phiền vì bị hỏi nhiều hoặc bảo thôi đừng hỏi nữa (\"hỏi gì hỏi "
                            "hoài\", \"thôi em, vậy đủ rồi\")."},
             "ngung_cham_trich_dan": {"type": "string", "description": "Nguyên văn cụm chủ nói (bắt buộc khi có ngung_cham)."},
             # SRS-5.1zzzzzzz521 (bản anh Luận, FDA nhận diện 10: "khách nghiêm túc vs hỏi dạo / spam"): AI đọc theo nghĩa, code kiểm cụm trích.
             "loc_khach": {"type": "string", "enum": list(LOC_KHACH),
-                          "description": "Tin vừa nhắn KHÔNG phải của người cần bán, cho thuê, mua hay thuê nhà đất: spam = quảng cáo, mời chào "
-                          "dịch vụ / hàng hoá khác, tin rác, chửi phá; hoi_dao = khách nói rõ chỉ hỏi cho biết / thử bot, không có nhà để bán và "
-                          "không cần mua, thuê. Khách thật nói cộc lốc, hỏi phí, hỏi thử rồi khai căn → bỏ trống."},
+                          "description": "Tin KHÔNG phải của người cần bán, thuê, mua: spam = quảng cáo, tin rác, chửi phá; hoi_dao = nói rõ chỉ "
+                          "hỏi cho biết / thử bot. Khách cộc lốc, hỏi phí, hỏi thử rồi khai căn → bỏ trống."},
             "loc_khach_trich_dan": {"type": "string", "description": "Nguyên văn cụm khách nói (bắt buộc khi có loc_khach)."},
             "ca_ban_ca_thue": {"type": "boolean", "description": "true CHỈ KHI khách nói CÙNG căn đang nói muốn VỪA bán VỪA cho thuê (\"bán "
                                "hay cho thuê đều được\", \"ai thuê cũng cho, mua cũng bán\"). \"Đang cho thuê 30 triệu\" khi rao bán là hiện trạng → bỏ trống."},
@@ -2895,9 +2891,8 @@ def operations_schema() -> dict[str, Any]:
                 "enum": ["dong_y", "khong_dong_y"],
                 # Theo TRẠNG THÁI, không theo vị trí tin (SRS-5.1zzzzzzz94): bản cũ "Chỉ khi bot vừa gửi bản tin nháp" trái luật DUYỆT
                 # của OPERATIONS_SYSTEM (đổi 20/10) — bắn thử KB3 21/10: bot vừa ghi nhận phí quản lý, khách "ok đăng đi", ô bỏ trống.
-                "description": "Chỉ khi có dòng 'TRẠNG THÁI: bot ĐÃ gửi bản tin nháp' (kể cả khi sau bản nháp bot đã nhắc, hỏi lại hay "
-                "ghi thêm ý): dong_y = khách đồng ý / bảo đăng; khong_dong_y = khách không đồng ý / chưa muốn đăng / muốn sửa trước. "
-                "Còn lại bỏ trống.",
+                "description": "Chỉ khi có dòng 'TRẠNG THÁI: bot ĐÃ gửi bản tin nháp' (kể cả sau đó bot đã hỏi thêm): dong_y = đồng ý / bảo đăng; "
+                "khong_dong_y = chưa muốn đăng / muốn sửa trước.",
             },
             "duyet_trich_dan": {
                 "type": "string",
@@ -2928,10 +2923,9 @@ def operations_schema() -> dict[str, Any]:
             "xung_ho": {
                 "type": "string",
                 "enum": ["em", "anh", "chi", "chau", "chu_co_bac"],
-                "description": "Khách TỰ XƯNG là gì (em / anh / chị / cháu-con / chú-cô-bác-dì; gõ tắt e / a / c cũng tính). Khách tự xưng "
-                               "cháu / con → chau; khách GỌI bot là con / cháu → chu_co_bac; \"chú bán nhà…\" / \"cô có căn…\" (chữ chú / cô / bác làm "
-                               "chủ ngữ) → chu_co_bac. Chữ \"em\" khách dùng để GỌI bot (\"em hỏi hình hả\", \"em ơi\", \"em là ai\", \"em nghĩ sao\") là "
-                               "khách xưng hàng trên với bot — chưa biết anh hay chị thì bỏ trống, KHÔNG phải em. Chưa thấy thì bỏ trống.",
+                "description": "Khách TỰ XƯNG là gì (gõ tắt e / a / c cũng tính): xưng cháu / con → chau; xưng chú / cô / bác / dì, hoặc gọi bot là "
+                               "con / cháu → chu_co_bac. \"Em\" dùng để GỌI bot (\"em ơi\", \"em nghĩ sao\") KHÔNG phải khách xưng em → bỏ trống nếu "
+                               "chưa biết anh hay chị.",
             },
             "xung_ho_trich_dan": {"type": "string", "description": "Nguyên văn cụm chứa chữ khách tự xưng / gọi bot (bắt buộc khi có xung_ho)."},
             "bot_vua_hoi": {"type": "array", "items": {"type": "string"},

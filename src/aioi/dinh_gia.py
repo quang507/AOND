@@ -3,8 +3,8 @@
 - dinh_gia_tham_khao: dải đơn giá tham khảo theo VÙNG (quận/huyện/tỉnh) × loại hình, nhân diện tích. Bảng `_BANG_GIA_BENCHMARK` là số
   cứng ước lượng, chưa phải dữ liệu giao dịch — bot luôn nói "tham khảo". Không nhận ra vùng / loại hình không có trong bảng → trả
   "không có số", KHÔNG mặc định nội thành (bản 06/11 đoán nội thành cho mọi nơi lạ và coi "Quận 1" khớp trong "Quận 12").
-- kiem_tra_phap_ly_so: tra `phap_ly.MAC_DINH`.
-- tinh_phi_moi_gioi: tỷ lệ một nguồn ở `revenue.SALE_FEE_RATE` / `RENTAL_FEE_MONTHS` theo vai người rao. Chỉ nêu hai cam kết đã có
+- kiem_tra_phap_ly_so: tra `phap_ly.tra_loi` (bản đã sửa trên DB đè bản trong code).
+- tinh_phi_moi_gioi: mức phí một nguồn `prompts.muc_phi` theo `Conversation.vai_phi`, tiền tính từ `revenue`. Chỉ nêu hai cam kết đã có
   trong hệ thống: 0 đồng trước (chỉ thu khi giao dịch thành công) và ẩn số nhà trên web (FR-104). Bản 06/11 hứa thêm "3 Thật", "lên Top",
   "soạn tin AI 30 giây", "hỗ trợ công chứng trọn gói", "che SĐT" — hệ thống không có cam kết đó.
 """
@@ -14,6 +14,7 @@ import re
 from typing import Any
 
 from . import phap_ly
+from .chu import doc_so
 from .phap_ly import tien
 from .revenue import RENTAL_FEE_MONTHS, SALE_FEE_RATE, SellerRole
 
@@ -69,7 +70,6 @@ _KHU_VUC_PHAN_VUNG: dict[str, str] = {
     "long an": "vung_ven", "binh duong": "vung_ven", "dong nai": "vung_ven", "ba ria": "vung_ven", "vung tau": "vung_ven",
     "tay ninh": "vung_ven",
 }
-_TEN_VUNG_DAI_TRUOC = sorted(_KHU_VUC_PHAN_VUNG, key=len, reverse=True)
 
 # Loại hình (slug `TYPE_TO_GROUP`) → hàng trong bảng giá. Loại không có ở đây (đất nông nghiệp, SKC, toà nhà, phòng trọ…) → không có số.
 _LOAI_BANG: dict[str, str] = {
@@ -97,13 +97,14 @@ def _chuan_ten(chu: str) -> str:
     return " ".join(ra)
 
 
-def _phan_vung(khu_vuc: str) -> str | None:
-    """Vùng giá của quận/huyện/tỉnh; không nhận ra → None (không đoán)."""
+def _phan_vung(khu_vuc: str, phuong: str = "") -> str | None:
+    """Vùng giá của quận/huyện/tỉnh; không nhận ra → None (không đoán). Địa chỉ viết từ nhỏ tới lớn nên lấy tên đứng SAU cùng ("Tân Bình, Long An"
+    → Long An); tên phường chỉ xét khi chưa rõ quận / tỉnh, tên đường không xét (SRS-5.1zzzzzzz559)."""
     kv = f" {_chuan_ten(khu_vuc)} "
-    for ten in _TEN_VUNG_DAI_TRUOC:
-        if f" {ten} " in kv:
-            return _KHU_VUC_PHAN_VUNG[ten]
-    return None
+    co = [(kv.rfind(f" {t} "), len(t), t) for t in _KHU_VUC_PHAN_VUNG if f" {t} " in kv]
+    if co:
+        return _KHU_VUC_PHAN_VUNG[max(co)[2]]
+    return _phan_vung(phuong) if phuong and re.sub(r"\b(?:thanh pho|tp|ho chi minh|hcm|tphcm|sai gon)\b", "", kv).strip() == "" else None
 
 
 def tinh_dinh_gia_tham_khao(
@@ -118,6 +119,8 @@ def tinh_dinh_gia_tham_khao(
     project: Any = None,
 ) -> dict[str, Any]:
     """Tính toán dải đơn giá và tổng giá tham khảo (AVM)."""
+    if deal == "thue":   # SRS-5.1zzzzzzz559: dự án và bảng vùng đều là giá BÁN
+        return {"nguon": "khong_co", "khu_vuc": khu_vuc, "loai_hinh": loai_hinh, "ly_do": "bảng tham khảo là giá bán, chưa có giá thuê"}
     # 1. Dự án có sẵn thông tin giá
     if project is not None and getattr(project, "goc", None):
         gia_rao_da = project.goc.get("giá rao bán thị trường")
@@ -130,7 +133,7 @@ def tinh_dinh_gia_tham_khao(
             }
 
     # 2. Tính theo vùng × loại hình — thiếu một trong hai thì không có số
-    vung = _phan_vung(" ".join(x for x in (khu_vuc, phuong, duong) if x))
+    vung = _phan_vung(khu_vuc, phuong)
     lh_chuan = _LOAI_BANG.get((loai_hinh or "").strip().lower())
     don = _BANG_GIA_BENCHMARK.get(vung or "", {}).get(lh_chuan or "")
     if not don:
@@ -213,6 +216,12 @@ def dong_don_gia_du_an(kho: Any, du_an: str, gia_chu: int = 0, dien_tich: float 
     return d
 
 
+def _mot_so(v: Any) -> float:
+    """Ô diện tích là MỘT con số ("60", "60m2", "1.200 m²") → số; khác khuôn ("4x15") → 0 để model tự đọc rồi truyền."""
+    m = re.fullmatch(r"\s*(\d+(?:[.,]\d+)*)\s*(?:m2|m²|m\s*vuông)?\s*", str(v or ""), re.I)
+    return (doc_so(m[1]) or 0.0) if m else 0.0
+
+
 def dinh_gia_tham_khao_tool(engine: Any, conv: Any, project: Any, vao: dict[str, Any]) -> str:
     """Xử lý lệnh gọi công cụ dinh_gia_tham_khao."""
     khu_vuc = str(vao.get("khu_vuc") or "")
@@ -220,28 +229,22 @@ def dinh_gia_tham_khao_tool(engine: Any, conv: Any, project: Any, vao: dict[str,
     duong = str(vao.get("duong") or "")
     du_an = str(vao.get("du_an") or "")
     loai_hinh = str(vao.get("loai_hinh") or "")
-    dien_tich = float(vao.get("dien_tich") or 0.0)
+    dien_tich = _mot_so(vao.get("dien_tich"))
     gia_chu = int(vao.get("gia_chu_dinh_ban") or 0)
-    deal = str(vao.get("deal") or "ban")
+    deal = str(vao.get("deal") or ("thue" if getattr(getattr(conv, "prop", None), "is_rental", False) else "ban"))
 
     # Thiếu thì lấy từ căn đang nói. Loại hình là THUỘC TÍNH `prop.loai_hinh` (không nằm trong `fields` — bản 06/11 đọc nhầm chỗ, luôn ra
     # nhà phố). Diện tích chỉ lấy khi ô là một con số trơn; "4x15", "50m2 đất 40m2 sàn" để model tự đọc rồi truyền `dien_tich`.
     prop = getattr(conv, "prop", None) if conv else None
     if prop is not None:
         f = getattr(prop, "fields", {}) or {}
-        khu_vuc = khu_vuc or str(f.get("quan") or f.get("tinh") or f.get("dia_chi") or "")
+        khu_vuc = khu_vuc or ", ".join(str(f[k]) for k in ("quan", "tinh") if f.get(k)) or str(f.get("dia_chi") or "")
         phuong = phuong or str(f.get("phuong") or "")
         duong = duong or str(f.get("duong") or "")
         du_an = du_an or str(f.get("du_an") or "")
         loai_hinh = loai_hinh or str(getattr(prop, "loai_hinh", "") or "")
         if dien_tich <= 0:
-            for k in ("dien_tich_dat", "dien_tich", "dien_tich_san"):
-                v = str(f.get(k) or "").lower().replace("m²", "").replace("m2", "").replace(",", ".").strip()
-                try:
-                    dien_tich = float(v)
-                    break
-                except ValueError:
-                    continue
+            dien_tich = next((v for k in ("dien_tich_dat", "dien_tich", "dien_tich_nha") if (v := _mot_so(f.get(k)))), 0.0)
 
     kq = tinh_dinh_gia_tham_khao(
         khu_vuc=khu_vuc,
@@ -255,11 +258,15 @@ def dinh_gia_tham_khao_tool(engine: Any, conv: Any, project: Any, vao: dict[str,
         project=project,
     )
 
-    dong_da = dong_don_gia_du_an(getattr(engine, "_convstore", None), du_an, gia_chu, dien_tich)   # SRS-5.1zzzzzzz502: dữ liệu dự án trong kho
+    dong_da = "" if deal == "thue" else dong_don_gia_du_an(getattr(engine, "_convstore", None), du_an, gia_chu, dien_tich)   # SRS-5.1zzzzzzz502: dữ liệu dự án trong kho
 
     if kq.get("nguon") == "khong_co":
+        if deal == "thue":   # căn đang rao gần được so cùng loại giao dịch (RPC lọc `deal`) — nguồn số duy nhất cho giá thuê
+            from . import so_sanh
+            kq_gan = so_sanh.can_gan(getattr(engine, "_convstore", None), getattr(getattr(conv, "active", None), "listing_id", None))
+            dong_da = so_sanh.dong_don_gia_gan(kq_gan) if getattr(getattr(conv, "prop", None), "is_rental", False) else ""
         return (f"=== ĐỊNH GIÁ THAM KHẢO: KHÔNG CÓ SỐ ({kq['ly_do']}) ===\n"
-                + ("- Bảng ước lượng theo vùng chưa có số cho khu / loại này; chỉ dùng dòng dự án dưới đây, không nêu số nào khác.\n" + dong_da
+                + ("- Chỉ dùng dòng dưới đây, không nêu số nào khác.\n" + dong_da
                    if dong_da else "- Không nêu con số nào. Nói thật là bảng tham khảo chưa có số cho khu / loại này.\n"))
 
     if kq.get("nguon") == "du_an":
@@ -321,62 +328,12 @@ def dinh_gia_tham_khao_tool(engine: Any, conv: Any, project: Any, vao: dict[str,
 
 
 def kiem_tra_phap_ly_so_tool(vao: dict[str, Any]) -> str:
-    """Tra cứu kiến thức pháp lý và thủ tục sổ hồng từ phap_ly.MAC_DINH."""
-    chu_de = str(vao.get("chu_de") or "").lower().strip()
-    chi_tiet = str(vao.get("chi_tiet") or "").lower().strip()
-
-    # Ánh xạ từ khóa chủ đề nếu gọi tên khác
-    anh_xa = {
-        "so_do": "so_do_so_hong",
-        "so_hong": "so_do_so_hong",
-        "the_chap": "nha_the_chap",
-        "ngan_hang": "nha_the_chap",
-        "vay": "nha_the_chap",
-        "hoan_cong": "chua_hoan_cong",
-        "vi_bang": "vi_bang",
-        "thua_phat_lai": "vi_bang",
-        "ho_so": "ho_so_ban_nha",
-        "giay_to": "ho_so_ban_nha",
-        "thue": "thue_phi_sang_ten",
-        "phi": "thue_phi_sang_ten",
-        "dong_so_huu": "tai_san_chung_vo_chong",
-        "vo_chong": "tai_san_chung_vo_chong",
-        "thua_ke": "tai_san_chung_vo_chong",
-        "lo_gioi": "lo_gioi",
-        "quy_hoach": "tra_quy_hoach",
-        "coc": "dat_coc",
-        "dat_coc": "dat_coc",
-    }
-    khoa = anh_xa.get(chu_de, chu_de)
-
-    # Tìm kiếm theo khoá chính xác hoặc tìm kiếm trong tiêu đề/nội dung
-    muc = phap_ly.MAC_DINH.get(khoa)
-    if not muc:
-        # Tìm trong danh sách
-        for k, v in phap_ly.MAC_DINH.items():
-            if (chu_de and (k in chu_de or chu_de in k)) or (chi_tiet and (chi_tiet in v[0].lower() or k in chi_tiet)):
-                muc = v
-                khoa = k
-                break
-
-    if muc:
-        tieu_de, loi_giai, can_cu, _nhom = muc
-        return (
-            f"=== CĂN CỨ PHÁP LÝ & HƯỚNG DẪN: {tieu_de.upper()} ===\n"
-            f"- Hướng dẫn: {loi_giai}\n"
-            f"- Căn cứ pháp lý: {can_cu}\n"
-            "- Lời dặn: Thông tin tham khảo theo quy định pháp luật hiện hành, khuyên khách nên đối chiếu thêm với "
-            "Văn phòng công chứng hoặc Văn phòng đăng ký đất đai khi nộp hồ sơ thực tế."
-        )
-
-    # Nếu không khớp, trả về hướng dẫn tổng quan sang tên và hồ sơ bán nhà
-    muc_mac_dinh = phap_ly.MAC_DINH["ho_so_ban_nha"]
-    return (
-        f"=== HỒ SƠ PHÁP LÝ BÁN NHÀ ĐẤT CẦN CHUẨN BỊ ===\n"
-        f"- Hướng dẫn: {muc_mac_dinh[1]}\n"
-        f"- Căn cứ pháp lý: {muc_mac_dinh[2]}\n"
-        "- Lời dặn: Khuyên khách kiểm tra với Văn phòng công chứng để được rà soát từng bộ hồ sơ cụ thể."
-    )
+    """Kiến thức pháp lý theo khoá `phap_ly.MAC_DINH` (enum của công cụ); khoá lạ → nói chưa có, không đưa mục khác thay (SRS-5.1zzzzzzz559)."""
+    d = phap_ly.tra_loi(str(vao.get("chu_de") or "").strip())
+    if d is None:
+        return "Tài liệu bên em chưa có mục này — nói thật là chưa có, không đoán, không nêu con số; hỏi khách có muốn nối người phụ trách không."
+    return (f"=== PHÁP LÝ: {d['tieu_de']} ===\n- Nội dung: {d['tra_loi']}\n- Nguồn: {d['nguon']}\n"
+            "- Đây là thông tin tham khảo; hồ sơ cụ thể hỏi văn phòng công chứng hoặc văn phòng đăng ký đất đai.")
 
 
 def gia_can_dang_noi(conv: Any, engine: Any) -> int:
@@ -392,29 +349,24 @@ def gia_can_dang_noi(conv: Any, engine: Any) -> int:
 
 
 def tinh_phi_moi_gioi_tool(conv: Any, vao: dict[str, Any], engine: Any = None) -> str:
-    """Phí môi giới theo vai người rao — tỷ lệ một nguồn `revenue.SALE_FEE_RATE` / `RENTAL_FEE_MONTHS`."""
-    gia_vnd = int(vao.get("gia_vnd") or 0)
-    vai = str(vao.get("vai_nguoi_gui") or "").lower()
-    if not vai and conv is not None:
-        vai = getattr(getattr(conv, "user_type", None), "value", "") or ""
-    thue = "thue" in str(vao.get("loai_giao_dich") or "ban").lower()
-    if gia_vnd <= 0:   # model không truyền giá → giá căn đang nói
-        gia_vnd = gia_can_dang_noi(conv, engine)
+    """Phí môi giới của người rao: mức theo `Conversation.vai_phi` (đủ tin bán thì tính như môi giới) và chữ một nguồn `prompts.muc_phi`."""
+    from .prompts import muc_phi
+    vai = getattr(conv, "vai_phi", None) or SellerRole.UNKNOWN
+    can_thue = bool(getattr(getattr(conv, "prop", None), "is_rental", False))
+    thue = str(vao.get("loai_giao_dich") or ("thue" if can_thue else "ban")) == "thue"
+    muc = muc_phi(vai, thue)
+    if muc is None:
+        return "=== PHÍ MÔI GIỚI ===\n- Khách là chủ đầu tư: phí theo thoả thuận riêng — nói em nối bộ phận hợp tác dự án, không báo con số.\n"
+    gia = int(vao.get("gia_vnd") or 0) or (gia_can_dang_noi(conv, engine) if thue == can_thue else 0)
     if thue:
-        ty_le_str = f"{RENTAL_FEE_MONTHS:g}".replace(".", ",") + " tháng tiền thuê"
-        phi = int(gia_vnd * RENTAL_FEE_MONTHS) if gia_vnd > 0 else 0
+        so = tien(gia * RENTAL_FEE_MONTHS)
+    elif vai in SALE_FEE_RATE:
+        so = tien(gia * SALE_FEE_RATE[vai])
     else:
-        try:
-            vai_enum = SellerRole(vai)
-        except ValueError:
-            vai_enum = SellerRole.CHU_NHA
-        ty_le = SALE_FEE_RATE.get(vai_enum, SALE_FEE_RATE[SellerRole.CHU_NHA])
-        ty_le_str = f"{ty_le * 100:g}".replace(".", ",") + "% giá bán"
-        phi = int(gia_vnd * ty_le) if gia_vnd > 0 else 0
-    dong_tien = f"- Với giá {tien(gia_vnd)}: phí khoảng {tien(phi)}\n" if gia_vnd > 0 else ""
+        so = f"{tien(gia * SALE_FEE_RATE[SellerRole.CHU_NHA])} nếu là chủ nhà, {tien(gia * SALE_FEE_RATE[SellerRole.MOI_GIOI])} nếu là môi giới"
     return (
         "=== PHÍ MÔI GIỚI (chỉ nói khi khách hỏi mức phí) ===\n"
-        f"- Mức phí: {ty_le_str}, chỉ thu khi giao dịch thành công — 0 đồng trước (đăng tin, dẫn khách không mất phí)\n"
-        f"{dong_tien}"
-        "- Trên web công khai hệ thống ẩn số nhà của căn.\n"
+        f"- Mức phí: {muc}, chỉ thu khi giao dịch thành công — 0 đồng trước (đăng tin, dẫn khách không mất phí)\n"
+        + (f"- Với giá {'thuê ' if thue else ''}{tien(gia)}: phí khoảng {so}\n" if gia > 0 else "")
+        + "- Trên web công khai hệ thống ẩn số nhà của căn.\n"
     )

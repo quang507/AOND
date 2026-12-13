@@ -45,7 +45,7 @@ def tra_cuu_quy_hoach_lo_gioi(dia_chi: str, quan_huyen: str = "", da_bao_admin: 
         "- Nói rõ với khách: em chưa tra được quy hoạch của chính căn này; dưới đây là cách kiểm và các trường hợp thường gặp.",
     ]
     if vt == "hem":
-        dong.append("- Lộ giới quy hoạch hẻm do UBND quận / huyện công bố (TP.HCM theo QĐ 56/2021/QĐ-UBND). Hẻm hiện hữu hẹp hơn lộ giới thì "
+        dong.append("- Lộ giới quy hoạch hẻm do UBND phường, xã công bố (TP.HCM theo QĐ 56/2021/QĐ-UBND). Hẻm hiện hữu hẹp hơn lộ giới thì "
                     "thường mở đều hai bên từ tim hẻm; phần đất nằm trong lộ giới khi xin phép xây mới bị hạn chế (xây tạm / lùi vào).")
     elif vt == "mat_tien":
         dong.append("- Nhà mặt tiền: lộ giới đường theo quy hoạch được duyệt; khoảng lùi xây dựng phụ thuộc lộ giới và chiều cao công trình "
@@ -58,6 +58,6 @@ def tra_cuu_quy_hoach_lo_gioi(dia_chi: str, quan_huyen: str = "", da_bao_admin: 
         ("- HỆ THỐNG ĐÃ CHUYỂN người phụ trách tra giúp căn này: nói em đã nhờ người phụ trách tra và có kết quả sẽ nhắn qua Zalo này (không hẹn "
          "giờ); xin thêm số tờ, số thửa trên sổ nếu khách chưa đưa." if da_bao_admin else
          "- Khách muốn bên em tra giúp thì gọi lại công cụ này với nho_tra_giup = true (hệ thống chuyển người phụ trách); chưa gọi thì KHÔNG nói đã chuyển."),
-        "- Trước khi cọc lớn: xin 'văn bản cung cấp thông tin quy hoạch' tại UBND quận / huyện (bộ phận một cửa) bằng bản sao sổ.",
+        "- Trước khi cọc lớn: xin 'văn bản cung cấp thông tin quy hoạch' tại UBND phường, xã (bộ phận một cửa) bằng bản sao sổ.",
     ]
     return "\n".join(dong) + "\n"

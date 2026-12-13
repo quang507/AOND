@@ -141,7 +141,7 @@ from .imaging import downscale_image
 from .revenue import SellerRole
 from .schema import ANH_TIN_DEP, CAU_MO_MUA, CUM_XIN_ANH, FACETS, HOUSE_TYPES, KHOA_PHAP_LY, loai_phap_ly, O_COC, O_GIA_CHOT, O_HE_THONG_TRA, O_NOI_BO, O_SAU_DANG, O_TU_VAN_MUA, Property, BuyerLead, PropertyGroup, _so_nguyen
 from .prompts import Y_MO_DAU
-from .dia_danh import TraDiaDanh, bo_dau, khoi_dia_danh, phuong_kho_hem, ten_tran
+from .dia_danh import TraDiaDanh, bo_dau, bo_so_nha, khoi_dia_danh, phuong_kho_hem, ten_tran
 from .xung_ho import goi_toi as goi_toi_khach, tre as _xung_tre
 # SRS-5.1zzzzzzz546: giọng ở MỘT chỗ — khối xưng hô + làm sạch hình thức lời gửi khách nằm ở giong.py (tên cũ giữ cho các chỗ gọi).
 from .giong import (bo_da_dau as _bo_da_dau, bo_gach_cheo as _bo_gach_cheo, bo_markdown as _bo_markdown, khoi_xung_ho,  # noqa: F401
@@ -381,6 +381,16 @@ def _vai_co_bang_chung(trich: str | None, loi_khach: list[str]) -> bool:
     đòi cụm phải có chữ "chính chủ / môi giới…" (`_VAI_RE`, bỏ ở SRS-5.1zzzzzzz320): "tôi không phải chính chủ" vẫn có chữ đó nên lọt."""
     t = str(trich or "").strip()
     return bool(t) and any(_trich_dan_khop(t, c) for c in loi_khach)
+
+
+def _goi_dung_vung(li: "Listing", ref: str) -> bool:
+    """Cụm gọi căn có nêu đúng quận / phường của căn không — so với ô đã ghi, "Quận 8" / "Q.8" / "Thủ Đức" (SRS-5.1zzzzzzz559)."""
+    r = bo_dau(ref)
+    for o, dau in (("quan", "quan|q"), ("phuong", "phuong|p")):
+        ten = re.sub(r"^(?:(?:quan|huyen|thanh pho|tp|thi xa|thi tran|phuong|xa)\b|[qp](?=\.?\s*\d))\.?\s*", "", bo_dau(li.prop.fields.get(o)).strip())
+        if ten and re.search((rf"\b(?:{dau})\.?\s*" if ten.isdigit() else r"\b") + re.escape(ten) + r"\b", r):
+            return True
+    return False
 
 
 def _trich_dan_khop(trich: str | None, cau: str | None) -> bool:
@@ -626,6 +636,10 @@ class Listing:
     history_start: int = 0  # index into the seller's history where THIS listing's turns begin
     status: str = "đang bán"  # đang bán / đã bán / dừng bán / đã cho thuê
     media: list[dict[str, str]] = field(default_factory=list)  # MediaRef.to_dict()s (kho Supabase Storage)
+    doi_trang_thai: str | None = None  # SRS-5.1zzzzzzz559: khách vừa đổi trạng thái, chờ ghi xuống DB (None = DB là nguồn)
+
+    def dat_trang_thai(self, trang_thai: str) -> None:
+        self.status = self.doi_trang_thai = trang_thai
 
     @property
     def ma_tin(self) -> str:
@@ -652,7 +666,7 @@ class Listing:
         loc = f.get("dia_chi")
         if not loc and f.get("ma_so_can"):
             loc = f"{f['du_an']} - {f['ma_so_can']}" if f.get("du_an") else f["ma_so_can"]
-        loc = loc or self.prop.loai_hinh or "căn chưa rõ địa chỉ"
+        loc = loc or f.get("duong") or self.prop.loai_hinh or "căn chưa rõ địa chỉ"
         model = f" · mẫu {f['unit_type']}" if f.get("unit_type") else ""
         gia = f" · {f['gia']}" if f.get("gia") else ""
         return f"{loc}{model}{gia} [{self.display_status}]"
@@ -1638,8 +1652,8 @@ _PHI_PHAN_TRAM_RE = re.compile(r"(?<![\d.,])(1|0[.,]5)\s?%")
 def _phi_lech_vai(loi: str, role: SellerRole, thue: bool) -> str | None:
     """Con số phí (%) trong lời bot phía bán phải khớp `muc_phi` theo vai (SRS-5.1zzzzzzz227, ban-thu-srd 27/10: vai CHƯA rõ mà bot viết
     "Phí bên em với chủ nhà là 1% giá chốt" — model gộp câu mẫu "1% nếu là chủ nhà, 0.5% nếu là môi giới" thành một mức đoán vai).
-    Trả mức đúng để dặn model, None khi khớp / không nói phí bằng %. Tin thuê bỏ qua (mức thuê không theo %)."""
-    if thue or "phí" not in (loi or "").lower():
+    Trả mức đúng để dặn model, None khi khớp / không nói phí bằng %. Tin thuê: nêu % mà không nêu mức theo tháng là sai (SRS-5.1zzzzzzz559)."""
+    if "phí" not in (loi or "").lower():
         return None
     noi = {m.group(1).replace(",", ".") for m in _PHI_PHAN_TRAM_RE.finditer(loi)}
     if not noi:
@@ -1647,6 +1661,8 @@ def _phi_lech_vai(loi: str, role: SellerRole, thue: bool) -> str | None:
     dung = muc_phi(role, thue)
     if dung is None:
         return "chủ đầu tư: phí theo thoả thuận riêng, KHÔNG báo con số %"
+    if thue:
+        return None if "tháng" in loi.lower() else dung
     return None if noi == {m.group(1).replace(",", ".") for m in _PHI_PHAN_TRAM_RE.finditer(dung)} else dung
 
 
@@ -3353,7 +3369,7 @@ class Engine:
                 web_tin["da_bao_dang"] = True   # SRS-5.1zzzzzzz220: đã báo đăng tin ở lượt trước — không "xin phép đăng tin" lại mỗi lần "ok"
             # SRS-5.1zzzzzzz254: khách đã duyệt mà tin chưa hiển thị (hệ thống / admin đang hoàn tất — không phải thiếu ô khách bổ sung được)
             # → hẹn nhắc `len_web`; có hẹn thật thì bot mới được nói "tin hiển thị em nhắn".
-            if (web_tin is not None and web_tin.get("len_web") is False and not web_tin.get("cho_duyet")
+            if (web_tin is not None and web_tin.get("len_web") is False and not web_tin.get("cho_duyet") and not web_tin.get("da_go")
                     and (not web_tin.get("thieu") or web_tin.get("phuong_bao_admin"))):
                 hen = getattr(self._convstore, "hen_bao_len_web", None)
                 web_tin["hen_bao_len_web"] = bool(hen is not None and hen(conv))
@@ -3536,7 +3552,7 @@ class Engine:
             hoi_ve_khoi = ("\n\n=== ƯU TIÊN LƯỢT NÀY — KHÁCH HỎI ĐIỂM TIN / HẠNG / LÊN TOP: ===\n"
                            "Trả lời đúng điều khách hỏi bằng số ở khối ĐIỂM TIN ngay dưới, không hứa lên Top.\n" + self._khoi_diem_tin(conv, now))
         elif conv.hoi_ve_luot == "dinh_gia":   # SRS-5.1zzzzzzz325: dự án có giá rao gộp thì nêu khoảng đó, không có thì lời cũ
-            hoi_ve_khoi = khoi_dinh_gia((project.goc or {}).get("giá rao bán thị trường") if project is not None else None)
+            hoi_ve_khoi = khoi_dinh_gia((project.goc or {}).get("giá rao bán thị trường") if project is not None and not conv.prop.is_rental else None)
             # SRS-5.1zzzzzzz429: có căn cùng loại đang rao gần → trả lời bằng kho + nhận xét nhẹ (SRS-5.1zzzzzzz431: mọi tin trong kho tính).
             kq_gia = so_sanh.can_gan(self._convstore, getattr(conv.active, "listing_id", None))
             k_gia = so_sanh.khoi_tra_loi_gia(kq_gia)
@@ -3571,9 +3587,9 @@ class Engine:
         system += khoi_tin_tra_loi(conv.tin_tra_loi)   # SRS-5.1zzzzzzz270
         # SRS-5.1zzzzzzz343 (cham hai_can_da_ban sau #260: "Em chưa đổi gì trong rổ hết" — chữ nội bộ của khối này lọt ra lời khách): không dùng chữ "rổ".
         if conv.y_luot.get("chua_ro_can"):   # SRS-5.1zzzzzzz310: dữ kiện hệ thống — chưa đổi căn nào
-            dk_can = ("\nHỆ THỐNG: khách báo đổi trạng thái một căn nhưng lời khách chưa chỉ ra căn nào trong các căn khách đã gửi ("
-                      + "; ".join(conv.y_luot["chua_ro_can"]) + "). CHƯA đổi căn nào")
-            system += _hoi("chua_ro_can", dk_can + f". Việc lượt này (thay {NHAN_VIEC_LUOT}): hỏi lại khách căn nào.\n", dk_can + ".\n")
+            dk_can = ("\nHỆ THỐNG: khách muốn sửa hoặc đổi trạng thái một căn nhưng lời khách chưa chỉ ra căn nào trong các căn khách đã gửi ("
+                      + "; ".join(conv.y_luot["chua_ro_can"]) + "). CHƯA đổi gì ở căn nào")
+            system += _hoi("chua_ro_can", dk_can + f". Việc lượt này (thay {NHAN_VIEC_LUOT}): hỏi lại khách căn nào và đổi gì.\n", dk_can + ".\n")
         elif len([li for li in conv.listings if not self._is_stub_listing(li)]) >= 2 and not any(
                 r and r[0] == "set_status" for r in (conv.last_receipts or [])):
             # SRS-5.1zzzzzzz343 (cham hai_can_da_ban 2/2 trượt sau #260, cũng có trên nền: "à căn đó anh bán được rồi em nhé" → AI bóc tách không tạo
@@ -3774,7 +3790,11 @@ class Engine:
                 if sai:
                     log.warning("Lời cuối vẫn hỏi ô ngoài bất biến (%s) — gọt câu hỏi đó", ", ".join(o for o, _, _ in sai))
                     reply = _bo_cau_hoi_sai(reply, [t for _, t, _ in sai])
-        return _bo_gach_cheo(reply, self._goi_toi(conv)[0])
+        reply = _bo_gach_cheo(reply, self._goi_toi(conv)[0])
+        if "📋" in reply:   # SRS-5.1zzzzzzz559: bản tin là chữ công khai — số nhà của căn không vào tin (lời chat trước 📋 giữ nguyên)
+            truoc, tin = reply.split("📋", 1)
+            reply = truoc + "📋" + bo_so_nha(tin, conv.prop.fields.get("dia_chi"), conv.prop.fields.get("duong"))
+        return reply
 
     def _ghi_duyet_luot(self, conv: Conversation) -> None:
         """Lời duyệt / không duyệt bản nháp lượt này → DB (`chu_duyet_at` + mô tả) trên CĂN KHÁCH DUYỆT (SRS-5.1zzzzzzz47 / 89 / 544). Căn duyệt
@@ -3792,7 +3812,8 @@ class Engine:
                 ban = _ban_tin_da_trinh(conv, can_duyet)
                 ghi_ban_tin = getattr(self._convstore, "ghi_ban_tin", None)
                 if conv.duyet_luot == "dong_y" and ban and ghi_ban_tin is not None:
-                    ghi_ban_tin(conv, ban[1], can=can_duyet)
+                    f = can_duyet.prop.fields
+                    ghi_ban_tin(conv, bo_so_nha(ban[1], f.get("dia_chi"), f.get("duong")), can=can_duyet)
             except Exception as e:  # noqa: BLE001 — ghi duyệt hỏng thì lời bot vẫn đọc trạng thái thật
                 log.warning("ghi_duyet lỗi: %s", e)
         if conv.duyet_luot and can_duyet is not conv.active:
@@ -5253,6 +5274,8 @@ class Engine:
         for li in conv.listings:   # SRS-5.1zzzzzzz257: mã tin trên web (#7B9DED51 = 8 ký tự đầu id) — khối câu khách hỏi chủ nhà nêu mã này
             if ma and li.ma_tin == ma:
                 return li
+        vung = [li for li in conv.listings if _goi_dung_vung(li, ref)]
+        ref = re.sub(r"(?i)\b(?:quận|quan|phường|phuong|q\.?)\s*\d+\b", " ", ref)   # SRS-5.1zzzzzzz559: số quận / phường không phải mã căn
         ref_nums = set(re.findall(r"\d+", ref))
         if ref_nums:
             for li in conv.listings:
@@ -5261,10 +5284,21 @@ class Engine:
         ref_tokens = set(normalize_project_name(ref).split())
         for li in conv.listings:
             # SRS-5.1zzzzzzz308: căn mở từ tin nhắn hai căn chỉ có ô `duong` (không `dia_chi`) — "căn Phạm Hùng" phải tìm ra căn đó.
-            addr = " ".join(v for v in (li.prop.fields.get("dia_chi"), li.prop.fields.get("duong")) if v)
-            if addr and len(ref_tokens & set(normalize_project_name(addr).split())) >= 2:
+            f = li.prop.fields
+            tu = lambda *o: set(normalize_project_name(" ".join(str(f[k]) for k in o if f.get(k))).split())
+            if len(ref_tokens & ((tu("dia_chi") - tu("quan", "phuong")) | tu("duong"))) >= 2:
                 return li
-        return None
+        return vung[0] if len(vung) == 1 else None   # chỉ gọi quận / phường: nhận khi đúng một căn ở đó (SRS-5.1zzzzzzz559)
+
+    def _dich_lac(self, conv: Conversation, targets: list[str], fields: dict) -> list[str] | None:
+        """Sửa ô mà căn khách gọi không khớp căn nào trong rổ từ 2 căn → nhãn các căn để hỏi lại, không ghi nhầm vào căn đang nói
+        (SRS-5.1zzzzzzz559). Căn đang khai còn trống mà lượt này khách cho mã / đường / khu vực thì đích chính là nó → None."""
+        that = [li for li in conv.listings if not self._is_stub_listing(li)]
+        dang = conv.active.prop.fields
+        if len(that) < 2 or not targets or self._resolve_targets(conv, targets) or self._is_stub_listing(conv.active) or any(
+                fields.get(k) and not dang.get(k) for k in ("ma_so_can", "dia_chi", "duong", "quan", "phuong")):
+            return None
+        return [li.label() for li in that]
 
     def _unlist_listings(self, conv: Conversation, keep: list[str], drop: list[str],
                          clear: bool = False, status: str = KHONG_RAO) -> int:
@@ -5289,7 +5323,7 @@ class Engine:
         n = 0
         for li in conv.listings:
             if targeted(li):
-                li.status = status                 # data + media kept; just hidden from active rao
+                li.dat_trang_thai(status)          # data + media kept; just hidden from active rao
                 n += 1
         if self._convstore is not None:
             self._convstore.save(conv)             # persists the status change — deletes nothing
@@ -5693,8 +5727,8 @@ class Engine:
             conv.y_luot["_doi_so"] = True   # SRS-5.1zzzzzzz331: lượt đầu của vai này trên số đang nhắn — chào theo số
         if mo_lai:
             conv.y_luot["_mo_lai"] = True   # SRS-5.1zzzzzzz461: khách mở lại cuộc chat ở số ký gửi — chào theo số, giữ chuyện tìm mua
-        if plan.get("_chua_ro_can"):   # SRS-5.1zzzzzzz310: agent bóc từ chối đổi trạng thái vì lời khách chưa chỉ ra căn nào
-            conv.y_luot["chua_ro_can"] = list(plan["_chua_ro_can"])
+        if plan.get("_chua_ro_can") or plan.get("_dich_lac"):   # SRS-5.1zzzzzzz310: agent bóc từ chối ghi vì lời khách chưa chỉ ra căn nào
+            conv.y_luot["chua_ro_can"] = list(plan.get("_chua_ro_can") or plan["_dich_lac"])
         if la_ngoai_viec:
             conv.y_luot["ngoai_viec"] = conv.so_luot_ngoai_viec   # SRS-5.1zzzzzzz177
         if la_loc:
@@ -5850,7 +5884,7 @@ class Engine:
         Chỉ khi lượt này khách hỏi pháp lý; giá chữ đổi ra đồng bằng `parse_vnd` của DB (luật tiền một nguồn). Không giá / lỗi → None."""
         gia = str(conv.prop.fields.get("gia") or "").strip()
         doi = getattr(self._convstore, "_ngan_sach_vnd", None)
-        if not conv.y_luot.get("hoi_phap_ly") or not gia or doi is None:
+        if not conv.y_luot.get("hoi_phap_ly") or not gia or doi is None or conv.prop.is_rental:   # SRS-5.1zzzzzzz559: tiền thuê không phải giá sang tên
             return None
         try:
             v = doi(gia)
@@ -6675,12 +6709,12 @@ class Engine:
             if listings:  # the referenced căn(s) exist → mark each and switch context to them
                 for li in listings:
                     if status:
-                        li.status = status
+                        li.dat_trang_thai(status)
                     changed.update(li.prop.update(_data(exclude_code=True)))
                 conv.active_listing_id = listings[-1].listing_id
             else:  # no/unknown target → the active (only) căn; adopt the code if one was named
                 if status:
-                    conv.active.status = status
+                    conv.active.dat_trang_thai(status)
                 data = _data()
                 if targets:
                     data.setdefault("ma_so_can", targets[0])
@@ -6696,6 +6730,8 @@ class Engine:
                 for li in listings:
                     changed.update(_ghi(li, _data(exclude_code=True)))
                 conv.active_listing_id = listings[-1].listing_id
+            elif lac := self._dich_lac(conv, targets, fields):
+                conv.y_luot["chua_ro_can"] = lac
             else:
                 data = _data()
                 data.setdefault("ma_so_can", targets[0])

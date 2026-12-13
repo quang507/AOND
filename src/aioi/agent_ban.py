@@ -7,8 +7,8 @@ công cụ kho dự án cũ (`_inventory_tools` / `_exec_tool`). Bóc tách ô v
 
 Bổ sung bộ công cụ Function Calling cho luồng Ký gửi / Bán (SRS-5.1zzzzzzz390):
 - dinh_gia_tham_khao: tra cứu khoảng giá thị trường/định giá sơ bộ (AVM) theo khu vực, đường, dự án và loại hình.
-- kiem_tra_phap_ly_so: tra cứu điều kiện pháp lý, sổ đỏ/sổ hồng, thế chấp ngân hàng, chưa hoàn công, vi bằng theo Luật Đất đai 2024.
-- tinh_phi_moi_gioi: tính phí môi giới minh bạch (bán 1%, thuê 0.75 tháng), khẳng định chính sách "Chỉ thu khi giao dịch thành công — 0 đồng trước".
+- kiem_tra_phap_ly_so: mục kiến thức pháp lý theo khoá `phap_ly.MAC_DINH`.
+- tinh_phi_moi_gioi: tính phí môi giới theo vai tính phí (`prompts.muc_phi`), chỉ thu khi giao dịch thành công.
 - tinh_thue_phi, tinh_vay_tra_gop (SRS-5.1zzzzzzz557): số tiền thuế phí sang tên và khoản vay của người mua, theo giá căn đang nói.
 
 Có trần như phía mua: tối đa `MAX_VONG` lần gọi model, ngừng tra sau `HAN_GIAY` giây; hết trần mà chưa có lời thì viết lời thường kèm kết quả đã
@@ -18,6 +18,8 @@ from __future__ import annotations
 import logging
 import time
 from typing import Any
+
+from . import phap_ly
 
 log = logging.getLogger(__name__)
 
@@ -43,7 +45,7 @@ CONG_CU: list[dict[str, Any]] = [
     {"name": "du_an_trong_khu", "description": "Các dự án trong kho chung ở một quận / phường / con đường (ghi tên đầy đủ, có dấu).",
      "input_schema": {"type": "object", "properties": {"khu": {"type": "string"}}, "required": ["khu"]}},
     {"name": "dinh_gia_tham_khao",
-     "description": "Định giá sơ bộ / tra cứu giá thị trường tham khảo (AVM) theo khu vực (quận/huyện/tỉnh, phường, đường hoặc dự án), loại hình BĐS và diện tích. Trả về đơn giá m² đất/nhà tham khảo và dải giá gợi ý ±10% để chủ nhà cân đối khi ký gửi bán/cho thuê. Gọi khi khách hỏi giá thị trường khu này bao nhiêu, giá họ đưa cao hay thấp, hoặc nhờ định giá.",
+     "description": "Dải giá BÁN tham khảo theo khu vực / dự án, loại hình, diện tích (căn cho thuê: chỉ có đơn giá tin thuê đang rao gần, nếu đủ). Gọi khi khách hỏi giá khu này, giá mình cao hay thấp, nhờ định giá.",
      "input_schema": {
          "type": "object",
          "properties": {
@@ -54,16 +56,16 @@ CONG_CU: list[dict[str, Any]] = [
              "loai_hinh": {"type": "string", "description": "Loại hình: nha_pho, can_ho, dat_nen, biet_thu, kho_xuong, mat_bang..."},
              "dien_tich": {"type": "number", "description": "Diện tích m² (đất hoặc sàn)"},
              "gia_chu_dinh_ban": {"type": "number", "description": "Mức giá khách đang định rao bán/cho thuê (VND) để đối chiếu nếu có"},
-             "deal": {"type": "string", "enum": ["ban", "thue"], "description": "ban (bán) hoặc thue (cho thuê)"}
+             "deal": {"type": "string", "enum": ["ban", "thue"], "description": "bỏ trống thì theo căn đang nói"}
          }
      }},
     {"name": "kiem_tra_phap_ly_so",
-     "description": "Tra cứu quy định pháp lý, điều kiện giao dịch và thủ tục sang tên sổ đỏ/sổ hồng cho người gửi bán (sổ riêng, sổ chung, chưa hoàn công, nhà mua bằng vi bằng, đang thế chấp ngân hàng, nhà thừa kế/đồng sở hữu, quy hoạch lộ giới, hồ sơ cần chuẩn bị). Trả về căn cứ pháp lý theo Luật Đất đai 2024 và Luật Công chứng 2024.",
+     "description": "Kiến thức pháp lý, giấy tờ, thủ tục, thuế cho người bán / cho thuê, kèm căn cứ.",
      "input_schema": {
          "type": "object",
          "properties": {
-             "chu_de": {"type": "string", "description": "Chủ đề pháp lý cần tra (VD: 'chua_hoan_cong', 'nha_the_chap', 'so_do_so_hong', 'vi_bang', 'ho_so_ban_nha', 'thue_phi_sang_ten', 'quy_hoach_lo_gioi', 'tai_san_chung_vo_chong')"},
-             "chi_tiet": {"type": "string", "description": "Câu hỏi cụ thể hoặc mô tả giấy tờ của khách"}
+             "chu_de": {"type": "string", "enum": [*phap_ly.MAC_DINH, phap_ly.KHAC],
+                        "description": "Mục đúng câu khách hỏi; thuế / cọc / công chứng khi CHO THUÊ = hop_dong_thue; không mục nào hợp (thừa kế, tách thửa…) = khac"}
          },
          "required": ["chu_de"]
      }},
@@ -73,8 +75,7 @@ CONG_CU: list[dict[str, Any]] = [
          "type": "object",
          "properties": {
              "gia_vnd": {"type": "number", "description": "Giá bán hoặc tiền thuê / tháng (VND)"},
-             "vai_nguoi_gui": {"type": "string", "enum": ["chu_nha", "moi_gioi"], "description": "chủ nhà hay môi giới"},
-             "loai_giao_dich": {"type": "string", "enum": ["ban", "thue"], "description": "bán hay cho thuê"}
+             "loai_giao_dich": {"type": "string", "enum": ["ban", "thue"], "description": "bỏ trống thì theo căn đang nói"}
          }
      }},
     {"name": "tra_cuu_phong_thuy",
@@ -203,7 +204,7 @@ def _khoi(engine: Any, conv: Any, project: Any, ten: str, vao: dict[str, Any] | 
         if gia_vnd <= 0:
             if getattr(getattr(conv, "prop", None), "is_rental", False):   # giá căn cho thuê là tiền thuê / tháng, không phải giá chuyển nhượng
                 return ("Căn đang nói là căn CHO THUÊ — không có thuế phí sang tên, không có khoản vay mua. Khách hỏi thuế cho thuê thì tra "
-                        "`kiem_tra_phap_ly_so`; khách hỏi trường hợp bán thì cần giá bán.")
+                        "`kiem_tra_phap_ly_so` với chu_de `hop_dong_thue`; khách hỏi trường hợp bán thì cần giá bán.")
             gia_vnd = gia_can_dang_noi(conv, engine)
         if ten == "tinh_thue_phi":
             if gia_vnd <= 0:

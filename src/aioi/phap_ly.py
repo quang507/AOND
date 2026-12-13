@@ -319,12 +319,12 @@ def tinh_phi(gia_vnd: float) -> dict[str, int]:
 
 
 def tien(v: float) -> str:
-    """Số tiền đọc như môi giới nhắn: 100 triệu, 4,2 triệu, 2,5 tỷ, 350 nghìn."""
+    """Số tiền đọc như môi giới nhắn: 100 triệu, 4,2 triệu, 2,35 tỷ, 350 nghìn. Tỷ giữ hai số lẻ, giá tròn triệu giữ ba (SRS-5.1zzzzzzz559)."""
     v = float(v or 0)
-    def _s(x: float) -> str:
-        return (f"{x:.1f}".rstrip("0").rstrip(".")).replace(".", ",")
+    def _s(x: float, le: int = 1) -> str:
+        return (f"{x:.{le}f}".rstrip("0").rstrip(".")).replace(".", ",")
     if v >= 1_000_000_000:
-        return f"{_s(v / 1_000_000_000)} tỷ"
+        return f"{_s(v / 1_000_000_000, 2 if v % 1_000_000 else 3)} tỷ"
     if v >= 1_000_000:
         return f"{_s(v / 1_000_000)} triệu"
     return f"{_s(v / 1_000)} nghìn"

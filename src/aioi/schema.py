@@ -318,19 +318,19 @@ class LoaiPhapLy:
 # `loai_phap_ly`, migration 20261112g nạp từ bảng này) nên cột ghi thẳng mã AI đọc. Bản tin, câu hỏi theo sau, xin ảnh sổ, nhãn phía mua đều
 # đọc ở đây. Thêm loại giấy: thêm một dòng ở đây và một dòng vào bảng `loai_phap_ly`.
 LOAI_PHAP_LY: dict[str, LoaiPhapLy] = {
-    "so_hong_rieng": LoaiPhapLy("đã có sổ hồng / sổ đỏ RIÊNG — một người hoặc hai vợ chồng đứng tên", "Sổ hồng riêng", "sổ hồng riêng",
+    "so_hong_rieng": LoaiPhapLy("có sổ RIÊNG (một người / vợ chồng đứng tên)", "Sổ hồng riêng", "sổ hồng riêng",
                                 True, None),
-    "so_hong_chung": LoaiPhapLy("sổ CHUNG — nhiều người cùng đứng tên: đồng sở hữu, anh em thừa kế chưa chia, sổ chung chưa tách thửa",
+    "so_hong_chung": LoaiPhapLy("sổ CHUNG (đồng sở hữu, thừa kế chưa chia, chưa tách thửa)",
                                 "Sổ hồng chung", "sổ chung, nhiều người cùng đứng tên", True, "dong_y_ban"),
-    "so_hong": LoaiPhapLy("đã có sổ hồng / sổ đỏ, khách chưa nói sổ riêng hay sổ chung", "Có sổ", "đã có sổ", True, "dung_ten_so"),
-    "hdmb": LoaiPhapLy("hợp đồng mua bán với chủ đầu tư, đang chờ ra sổ", "Hợp đồng mua bán", "hợp đồng mua bán với chủ đầu tư, chờ ra sổ",
+    "so_hong": LoaiPhapLy("có sổ, chưa nói riêng hay chung", "Có sổ", "đã có sổ", True, "dung_ten_so"),
+    "hdmb": LoaiPhapLy("hợp đồng mua bán chủ đầu tư, chờ ra sổ", "Hợp đồng mua bán", "hợp đồng mua bán với chủ đầu tư, chờ ra sổ",
                        False, "du_kien_ra_so"),
-    "dat_thue": LoaiPhapLy("đất THUÊ của Nhà nước, trả tiền thuê hằng năm hoặc một lần (có giấy chứng nhận vẫn là đất thuê)", "Đất thuê",
+    "dat_thue": LoaiPhapLy("đất THUÊ của Nhà nước (kể cả có giấy chứng nhận)", "Đất thuê",
                            "đất thuê của Nhà nước", False, "thoi_han_su_dung"),
-    "uy_quyen": LoaiPhapLy("mua bằng hợp đồng ủy quyền, sổ còn đứng tên chủ cũ", "Hợp đồng ủy quyền",
+    "uy_quyen": LoaiPhapLy("mua bằng hợp đồng ủy quyền, sổ còn tên chủ cũ", "Hợp đồng ủy quyền",
                            "mua bằng hợp đồng ủy quyền, sổ còn tên chủ cũ", False, "dong_y_ban"),
     "giay_tay": LoaiPhapLy("giấy tay / vi bằng", "Giấy tay / vi bằng", "giấy tay / vi bằng", False, "so_goc"),
-    "dang_lam": LoaiPhapLy("sổ đang làm: đang chờ cấp sổ, chờ sang tên hoặc chờ tách thửa", "Sổ đang làm", "sổ đang làm", False,
+    "dang_lam": LoaiPhapLy("sổ đang làm (chờ cấp, sang tên, tách thửa)", "Sổ đang làm", "sổ đang làm", False,
                            "du_kien_ra_so"),
     "chua_co": LoaiPhapLy("chưa có giấy tờ chủ quyền", "Chưa có sổ", "chưa có sổ", False, "du_kien_ra_so"),
 }

@@ -564,6 +564,35 @@ class TraDiaDanh:
 # Số nhà / số hẻm trong địa chỉ: "137/28", "387/12A", "hẻm 965", "hxh 12/3". Đây là đọc KHUÔN SỐ của địa chỉ (không đoán ý khách):
 # ô dia_chi đã do AI ghi và qua cổng bằng chứng. So trên chữ bỏ dấu, đã gỡ tên đường ("Đường số 59" không cho số 59).
 SO_NHA_DAU = re.compile(r"\s*(?:số\s*)?(\d+[a-zA-Z]?(?:/\d+[a-zA-Z]?)*)\b", re.I)   # số nhà đứng đầu ô dia_chi ("125", "12/3", "156B")
+_SO_NHA_TIN = re.compile(r"\s*(?:(?:hxh|mtkd|mt)\s+)?(?:(?:số|so|nhà|nha|căn|can)\s+)*(\d+[a-z]?(?:/\d+[a-z]?)*)\b[\s,\-]*", re.I)
+
+
+def so_nha_tach(dia_chi: str | None, duong: str | None) -> tuple[str, str] | None:
+    """(số nhà, phần địa chỉ còn lại) của ô `dia_chi` có số nhà đứng đầu; số thuộc tên đường ("3 Tháng 2") hay đếm ("2 mặt tiền…") → None
+    (SRS-5.1zzzzzzz559)."""
+    dc, d = str(dia_chi or ""), bo_dau(duong).strip()
+    m = _SO_NHA_TIN.match(dc)
+    if not m or (d and bo_dau(dc).strip().startswith(d)) or re.match(r"(?:mat tien|mt|tang|lau|tret|can|phong|thang)\b", bo_dau(dc[m.end():])):
+        return None
+    return m.group(1), dc[m.end():].strip()
+
+
+def bo_so_nha(chu: str, dia_chi: str | None, duong: str | None) -> str:
+    """Bỏ số nhà CỦA CHÍNH CĂN khỏi chữ công khai, giữ tên đường (SRS-5.1zzzzzzz559). Chỉ cắt số đứng ngay trước tên đường của căn, hoặc sau "số nhà" /
+    "nhà số" / "địa chỉ"; số có "/" thêm "hẻm" — "đường số 12", "hẻm 12m", "căn số 12" của dự án giữ nguyên."""
+    tach = so_nha_tach(dia_chi, duong)
+    if not tach or not chu:
+        return chu
+    so = r"(?<![\w/.,])" + re.escape(tach[0]) + r"(?![\w/]|[.,]\d)"
+    ten = re.sub(r"(?i)^(?:đường|đ\.)\s*", "", str(duong or tach[1].split(",")[0]).strip())
+    if ten:
+        ten = r"\s+".join(map(re.escape, ten.split()))
+        chu = re.sub(rf"(?i)(?:\bsố\s+(?:nhà\s+)?)?{so}[\s,]*(?=(?:(?:đường|đ\.|hẻm)\s*)?{ten}(?!\w))", "", chu)
+    truoc = "số nhà|nhà số|địa chỉ(?: số)?" + ("|hẻm|số" if "/" in tach[0] else "")
+    giu = {"hẻm": 3, "nhà số": 3}   # số chữ đầu giữ lại của cụm
+    return re.sub(rf"(?i)((?:,\s*)?)\b({truoc})\s*:?\s+{so}", lambda m: m[1] + m[2][:giu[m[2].lower()]] if m[2].lower() in giu else "", chu)
+
+
 _SO_DIA_CHI = re.compile(r"(?:\b(hem|hxh|kiet|ngo)\s*)?\b(\d+[a-z]?(?:/\d+[a-z]?)*)\b")
 
 

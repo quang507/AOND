@@ -236,6 +236,14 @@ def _chay_ghi(engine: Any, conv: Any, ten: str, vao: dict[str, Any], plan: dict[
                and not _trich_dan_khop(bc.get(k), loi_khach)]
         op = {"op": "update" if ten == "ghi_o" else "add", **{k: v for k, v in vao.items() if k in ("target", "targets", "can_khac_trich", "is_rental")},
               "fields": fields, "bang_chung": bc}
+        # SRS-5.1zzzzzzz559: đích không khớp căn nào trong rổ ≥ 2 căn → không ghi nhầm căn (căn vừa thêm ở lượt này thì để engine khớp sau)
+        lac = ten == "ghi_o" and not any(o["op"] == "add" for o in plan["operations"]) and engine._dich_lac(conv, engine._op_targets(op), fields)
+        if lac:
+            plan["_dich_lac"] = lac
+            return (f"{SUA}: KHÔNG ghi — target không khớp căn nào trong rổ ({'; '.join(lac)}). Lời khách chỉ rõ một căn trong đó thì gọi lại "
+                    "với địa chỉ căn đó; chưa rõ thì thôi, lời trả lời sẽ hỏi khách căn nào.")
+        if op.get("target"):
+            plan.pop("_dich_lac", None)
         plan["operations"].append(op)
         nhan = [k for k in fields if k not in sai]
         return ("Ghi: " + (", ".join(nhan) or "-")) + (
@@ -273,7 +281,9 @@ O_THUONG = frozenset({
     "loai_hinh", "ma_so_can", "du_an", "duong", "phuong", "quan", "gan_nga_tu", "unit_type",
 })
 # Khoá ý khách giữ mô tả nguyên dù dài: nghĩa nằm ở mô tả, mã enum không tự nói đủ (SRS-493 so_ngang).
-Y_GIU_NGUYEN = frozenset({"so_ngang", "user_intent", "hoi_ngoai_viec", "con_ban", "hen_lai_luc", "tam_dung_den", "hoi_ve"})   # giờ hẹn → nhắc lại
+Y_GIU_NGUYEN = frozenset({"so_ngang", "user_intent", "hoi_ngoai_viec", "con_ban", "hen_lai_luc", "tam_dung_den", "hoi_ve",   # giờ hẹn → nhắc lại
+                          # SRS-5.1zzzzzzz559: câu đầu bị cắt làm mất nghĩa mã — mô tả đã rút gọn ở nguồn, giữ nguyên
+                          "xung_ho", "phap_ly_trang_thai", "seller_role", "loc_khach", "duyet_ban_nhap", "tinh_trang_nha", "khong_co"})
 
 
 def _tra_cong_cu(chia: dict[str, Any]) -> dict[str, Any]:
@@ -606,7 +616,7 @@ def bao_cao(engine: Any, conv: Any, system: str, captured: list[str]) -> str:
         elif r and r[0] == "confirm_destructive":
             dong.append(f"- CHƯA ẩn gì — chờ khách xác nhận: {r[1]}")
     if conv.y_luot.get("chua_ro_can"):
-        dong.append("- CHƯA ĐỔI trạng thái căn nào (lời khách chưa chỉ ra căn nào)")
+        dong.append("- CHƯA ĐỔI gì ở căn nào (lời khách chưa chỉ ra căn nào)")
     dau = NHAN_VIEC_LUOT + ":"
     viec = (system.rsplit(dau, 1)[1].strip().split("\n\n", 1)[0] if dau in system
             else "theo các khối ưu tiên / dữ kiện hệ thống trong lời nhắc.")
