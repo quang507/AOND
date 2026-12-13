@@ -45,7 +45,7 @@ FDA và BOA là tên nội bộ; khách không bao giờ biết có hai bộ má
 | Code | `engine.py`, `agent_gop.py`, `prompts.py` | `lqc.py`, `qc_anh.py`, `hoi_sau_dang.py`, `followup.py` |
 
 BOA có bốn chuyên môn (ảnh · pháp lý · lợi thế · giá, xem `boa.md`). Bản anh Luận để ngỏ hai chuyên môn về sau: ghép khách mua (Matcher) và hâm tin nguội
-(Re-engagement). Ở đây đã có một phần: hỏi còn bán sau 20 ngày, giữ kết nối sau 6 ngày; báo căn mới cho người mua (`bao_can_moi.py`) có code nhưng tắt cùng phía mua (SRS-526).
+(Re-engagement). Ở đây đã có một phần: hỏi còn bán sau 20 ngày, giữ kết nối sau 6 ngày; báo căn mới cho người mua (`bao_can_moi.py`) chạy cùng phía mua (SRS-556).
 
 Tên "LQC": bản anh Luận dùng cho riêng chuyên môn ảnh (BOA số 1). Ở đây `lqc.py` là bộ điều phối mọi tin chủ động (vai BOA chung), `qc_anh.py` mới là BOA số 1; chưa đổi tên tệp.
 
@@ -73,7 +73,7 @@ Luật này nằm trong khối GIỌNG của FDA (`prompts.GIONG`). Từ SRS-551
 |---|---|
 | BOA ~1 nhắc / ngày | Đã theo (SRS-526): 1 tin / người bán / ngày, 10 câu / căn; trước đó 3 tin |
 | FDA chỉ có lời khách, việc cần tra thì hẹn BOA | Bỏ (SRS-551, chủ dự án 26/11 "bật hết"; theo từ SRS-526 tới 26/11): FDA tra ngay trong lượt — so giá, định giá tham khảo, dự án, quy hoạch, pháp lý sổ, phong thủy, gợi ý đàm phán |
-| FDA chỉ rao bán | Đã theo (SRS-526): khách cần mua / thuê thì ghi nhu cầu, chuyển người phụ trách; vòng tư vấn mua tắt bằng `PHIA_MUA` |
+| FDA chỉ rao bán | Bỏ (SRS-556, chủ dự án 13/12 "Bật phía mua"; theo từ SRS-526 tới 13/12): bot tư vấn cả người mua / thuê; tắt lại bằng `PHIA_MUA=tat` |
 | (chưa có) | Môi giới gửi khách về, nhận 20 % phí công ty thu được — mức tạm, admin chỉnh được (SRS-524, 525); chủ dự án giữ |
 | Hứa "em xoá thông tin trên ảnh sổ" | Chỉ nói "để em kiểm, không đăng" |
 | Điểm chất lượng của BOA cộng vào điểm uy tín | Đã nối cả bốn mảng (SRS-520, `diem_boa.py`): mỗi mảng 0–1, chỉnh mục của nó trong khoảng 0,75–1 ở điểm tin lượt chat và ở `diem_tin` trên DB (→ hạng) |
