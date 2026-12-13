@@ -191,6 +191,7 @@ Khi khách gửi SĐT trong câu nói thông thường (ví dụ: *"Tư vấn ch
 3. **`tinh_phi_moi_gioi` (Minh bạch Phí Ký Gửi)**:
    - Tính toán minh bạch số tiền hoa hồng môi giới dự kiến theo giá trị BĐS — tỷ lệ một nguồn `revenue.SALE_FEE_RATE` / `RENTAL_FEE_MONTHS` theo vai người rao (chủ nhà 1%, môi giới 0.5%, 0.75 tháng tiền thuê; chủ đầu tư không báo số).
    - Chỉ nêu hai cam kết hệ thống có thật: 0 đồng trước (chỉ thu khi giao dịch thành công) và ẩn số nhà trên web (FR-104). Bản 06/11 hứa thêm "3 Thật", "lên Top", "hỗ trợ công chứng trọn gói", "che SĐT" — đã gỡ 08/11 (`src/aioi/dinh_gia.py`), hệ thống không có cam kết đó.
+4. **`tinh_thue_phi`, `tinh_vay_tra_gop`** (SRS-5.1zzzzzzz557): cùng hàm tính với phía mua, giá lấy từ căn người rao đang nói.
 
 ---
 

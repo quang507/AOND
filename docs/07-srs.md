@@ -844,6 +844,13 @@ lịch sử git hay `07-srs-luu-tru.md`. Muốn thêm một quyết định cứ
 
 Nhật ký sửa: chỉ giữ 10 mục mới nhất ở đây (mới nhất ở đầu, mỗi mục ≤ ~5 dòng); mục cũ hơn ở `docs/07-srs-luu-tru.md` — mã giữ nguyên, tìm bằng `grep -n "<mã> " docs/07*.md`. Bản đầy đủ của SRS-299…308 trước khi rút gọn (30/10): `git show 5c7d5ea:docs/07-srs.md`.
 
+### SRS-5.1zzzzzzz557 · Phía bán có công cụ tính thuế phí sang tên và vay trả góp (13/12/2026)
+
+- Chủ dự án: "gắn luôn tool tính thuế với vay cho phía bán". Trước đó `tinh_thue_phi`, `tinh_vay_tra_gop` chỉ gắn phía mua.
+- `agent_ban.CONG_CU` thêm hai công cụ (11 → 13), cùng hàm tính với phía mua (`thue_phi`, `tai_chinh`). Không truyền giá thì lấy giá căn đang nói
+  (`dinh_gia.gia_can_dang_noi`, tách từ `tinh_phi_moi_gioi_tool`); căn cho thuê thì báo không có thuế sang tên / vay mua, không lấy tiền thuê để tính.
+- Lãi suất, tỷ lệ vay vẫn là số tượng trưng trong `tai_chinh.py`, chờ chủ dự án thay.
+
 ### SRS-5.1zzzzzzz556 · Bật lại phía người mua (`PHIA_MUA=bat`) (13/12/2026)
 Chủ dự án 13/12: "Bật phía mua" — đảo phần "tắt phía mua" của SRS-526 (P0 / P1 / P2 phía mua của audit 25/11 đã sửa ở SRS-552, 553). Không đổi code lõi.
 - `C:\aond\aond_core\.env` thêm `PHIA_MUA=bat`, khởi động lại lõi. Kéo theo: vòng tư vấn mua, vòng báo căn mới, tin giữ kết nối cho người mua. Số tư vấn riêng vẫn tắt.
@@ -902,9 +909,3 @@ Chủ dự án 26/11: "còn luật với code có cái nào ko xài ko". Dò th�
 Chủ dự án 26/11: "Không cảm ơn từng câu, không báo "đã nhận", không đọc lại thông tin. vẫn có nhiều luật cấm quá, nhỉ" → duyệt bản nháp "Lên đi". `GIONG` cũ có 18 chữ cấm (12 "không", 4 "chỉ", "khỏi", "nhiều nhất"). Viết lại từng ý thành điều nên làm: "để khách tự quyết", "viết thành câu liền như tin nhắn tay", "emoji để dành cho lời chào và lúc báo tin đã đăng, mỗi lần một cái", "cuối câu một chữ "nha" hoặc "ạ" là đủ", "lời cảm ơn để dành cho lúc khách duyệt tin hoặc gửi ảnh / giấy tờ", "hỏi một ý khách chưa nói", "lời khen luôn bám điều khách kể", "chuyện giá lên xuống, bán được hay bao lâu thì nói tùy thị trường rồi nói việc bên em làm được". Bỏ danh sách chữ tổng đài ("vui lòng", "để em hỗ trợ" — nêu ra dễ mồi model chép), thay bằng chữ nên dùng ("em lo cho", "anh nhắn em"). Nhân vật + giọng 2.992 → 2.906 / 3.000 ký tự.
 - Giữ: hai lệnh ở dòng xưng hô (`LUAT_XUNG_HO_CHUNG`: không mở "Dạ", không gọi "bạn") — "Dạ" có lưới gọi lại model, mỗi lần lệch tốn thêm một lần gọi. Lưới code vẫn canh "Dạ", hai câu hỏi, lặp câu; in đậm code tự bỏ.
 - **Kiểm:** thử giọng 61/61 (thêm phép: thân `GIONG` không còn chữ cấm), SRS-544 34/34, `do-prompt` 3/3. Chưa có lưới nào chặn "hỗ trợ" / "vui lòng" — đọc chat thật sau khi lên.
-
-### SRS-5.1zzzzzzz547 · Gỡ đồ thừa: câu mẫu `chao_lam_moi`, hai import, chú thích công tắc `AIOI_PROMPT_GON`, bốn biến `.env` không ai đọc (26/11/2026)
-Chủ dự án 26/11: "tôi muốn code bỏ mấy cái ko xài đi cho gọn". Dò cả `src/aioi` (tên cấp module, phương thức, import, khoá câu mẫu không ai gọi; bỏ chú thích / docstring khi đếm): lõi không còn hàm chết — sáu tên bị bắt đều là route FastAPI, middleware hay hàm `cli.py` dùng. **Gỡ:** câu mẫu `chao_lam_moi` (lời chào "làm mới cuộc trò chuyện", không đường nào gọi — migration `20261126e` xoá dòng DB); import thừa `NHAN_VIEC_LUOT` (`dia_danh.py`), `Any` (`tieu_chi_gia_dinh.py`); chú thích / docstring còn tả công tắc `AIOI_PROMPT_GON` và phiếu `build_phieu_luot` như còn chạy (`prompts.py`, `agent_gop.py`, sơ đồ `docs/13`) — cả hai đã gỡ ở SRS-531, prompt gọn là đường duy nhất. Máy 146: bỏ `AIOI_PROMPT_GON`, `AIOI_MODEL_LUOT_DE`, `LOCAL_MEDIA_DIR`, `AOND_SYNC_JSON` khỏi `.env` (không dòng mã nào đọc; sao lưu trước).
-- Giữ: `GIONG_NGAN` = hai đoạn đầu của CHÍNH `GIONG`, cho 4 prompt có việc riêng dài (bản tin, đọc ảnh / tài liệu, hỏi tài liệu dự án, ngoài vùng) — không phải bản giọng thứ hai.
-- **Kiểm:** thử giọng 60/60, SRS-544 34/34, `do-prompt` 3/3; import mọi module lõi.
-
