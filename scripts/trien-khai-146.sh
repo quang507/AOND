@@ -29,7 +29,7 @@ Start-Sleep -Seconds 3
 schtasks /Run /TN "AOND Core" | Out-Null
 for ($i = 0; $i -lt 30; $i++) {
   Start-Sleep -Seconds 2
-  try { $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 "http://127.0.0.1:8000/health"; if ($r.Content -match '"status":"ok"') { "health " + $r.StatusCode; exit 0 } } catch {}
+  try { $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 "http://127.0.0.1:8010/health"; if ($r.Content -match '"status":"ok"') { "health " + $r.StatusCode; exit 0 } } catch {}
 }
 "HEALTH FAIL - khoi phuc: robocopy $bk $core\src /MIR"
 Get-ChildItem C:\aond\logs | Sort-Object LastWriteTime -Descending | Select-Object -First 1 | ForEach-Object { Get-Content $_.FullName -Tail 30 }

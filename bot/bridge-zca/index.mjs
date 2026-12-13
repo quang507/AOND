@@ -1,7 +1,7 @@
 // Bridge zca-js — chạy trên máy 146 (Task Scheduler "AOND Zalo Bridge" :5005, số tư vấn "AOND Zalo Bridge Tu Van" :5006; SRS-5.1zzzzzzz401).
 // Quét QR bằng ACC ZALO CLONE (đừng dùng acc chính — zca-js là API không chính
 // thức, Zalo có thể khoá acc). Tin nhắn đến → gọi lõi Python `aond-core`
-// (http://127.0.0.1:8000/chat-reply, bộ não từ 18/10/2026) → gửi câu trả lời (kèm hình nếu có) lại. Cài & chạy tay:
+// (http://127.0.0.1:8010/chat-reply, bộ não từ 18/10/2026) → gửi câu trả lời (kèm hình nếu có) lại. Cài & chạy tay:
 //   cd bot/bridge-zca && npm init -y && npm i zca-js@2.2.0 && node index.mjs   (ghim phiên bản — SRS-5.1zzzzzzz177)
 // Lần đầu cần quét QR: zca-js KHÔNG in QR ra terminal (nó ghi qr.png — bắt
 // 08/09/2026 khi dựng VPS, tài liệu cũ nói sai), nên bridge nhận ảnh QR qua
@@ -66,10 +66,10 @@ const SO_NHAN = String(process.env.SO_NHAN || "").trim().toLowerCase() === "tu_v
 const LA_TU_VAN = SO_NHAN === "tu_van";
 const DUOI = LA_TU_VAN ? "-tu-van" : "";
 
-// Bộ não là lõi Python AOND (`src/aioi/server.py`, task "AOND Core" cổng 8000 trên cùng máy 146 — README). 18/10/2026: từng đổi
+// Bộ não là lõi Python AOND (`src/aioi/server.py`, task "AOND Core" cổng 8010 trên cùng máy 146 — README; SRS-5.1zzzzzzz561: bỏ cổng 8000, app khác trên 146 cũng nghe). 18/10/2026: từng đổi
 // nhầm sang chat-reply TypeScript trên Supabase; chủ dự án chốt lõi Python, bỏ lõi TypeScript.
 const CHAT_REPLY_URL =
-  process.env.CHAT_REPLY_URL || "http://127.0.0.1:8000/chat-reply";
+  process.env.CHAT_REPLY_URL || "http://127.0.0.1:8010/chat-reply";
 const ANON_KEY =
   "sb_publishable_f4wNO8jQcCDWn1QmNZQ7-g_BXDtYM3Y"; // key công khai, chỉ gọi được function
 
@@ -237,7 +237,7 @@ const feedHeaders = {
 // SRS-5.1zzzzzzz400 (audit N3 + C5): chặng bridge ↔ lõi dùng khoá RIÊNG `AIOI_NOI_BO_KEY`
 // (cùng giá trị trong .env của lõi và .env của bridge). Lõi từ chối mọi request không
 // có khoá; bridge /send cũng vậy. BRIDGE_SECRET không còn đi tới lõi — trước đây ai
-// chiếm cổng 8000 lúc lõi khởi động lại là lấy được khoá mở escalation-feed.
+// chiếm cổng của lõi lúc lõi khởi động lại là lấy được khoá mở escalation-feed.
 // Khoá nội bộ cũng KHÔNG gửi lên Supabase (feedHeaders ở trên không có nó).
 const NOI_BO_KEY = String(process.env.AIOI_NOI_BO_KEY || "").trim();
 if (!NOI_BO_KEY) {
@@ -297,6 +297,7 @@ async function ghiLoi(source, detail) {
       method: "POST",
       headers: feedHeaders,
       body: JSON.stringify({ action: "log", source: LA_TU_VAN ? `tư vấn ${source}` : source, detail: String(detail), so_nhan: SO_NHAN }),
+      signal: AbortSignal.timeout(10_000),   // SRS-5.1zzzzzzz561: nơi gọi có await (cả `phienChet`) — mạng treo không được giữ bridge
     });
   } catch { /* mất mạng thì thôi, đừng làm hỏng thêm luồng đang lỗi */ }
 }
@@ -333,38 +334,51 @@ const laPhienChet = (e) => /zpw_sek/i.test(errDetail(e));
 // Nay tách hạn chờ theo loại việc: lượt gọi bộ não được 90 giây (đủ cho model),
 // còn lượt hỏi-lại và lượt ghi sổ chỉ 10 giây vì chúng trả về ngay.
 //
-// 19/10/2026 (SRS-5.1zzzzzzz76): lõi đang khởi động lại (cài code) thì cổng 8000 TỪ CHỐI kết nối vài giây đến vài chục giây — một lần
+// 19/10/2026 (SRS-5.1zzzzzzz76): lõi đang khởi động lại (cài code) thì cổng lõi TỪ CHỐI kết nối vài giây đến vài chục giây — một lần
 // thử lại sau 1,5 giây không đủ, tin khách rơi mất (ca 15:29 "diện tích đất, diện tích sàn là 240m" không được trả lời). Kết nối bị
 // từ chối nghĩa là request CHƯA tới lõi nên gửi lại an toàn: thử tới khoảng một phút. Hết giờ chờ thì vẫn chỉ thử lại một lần như cũ
 // (lõi có thể đang chạy lượt đó).
 const CHO_LOI_KHOI_DONG = [2_000, 4_000, 8_000, 15_000, 30_000];
 const laTuChoiKetNoi = (e) => e?.cause?.code === "ECONNREFUSED";
+// SRS-5.1zzzzzzz561: app khác giữ cổng của lõi (404 / 405 / không phải JSON), hay lõi bị tắt giữa lượt (socket đóng khi chưa có phản hồi) = lõi
+// chưa lên → chờ như ECONNREFUSED. Gửi lại không trả lời trùng: lượt cũ chưa có lời; lõi còn sống thì sổ msg_id trả `in_flight`.
+const laLoiChuaLen = (e) => laTuChoiKetNoi(e) || e?.chuaLen === true ||
+  /^(ECONNRESET|EPIPE|UND_ERR_SOCKET|HPE_|HTTPParserError)/.test(String(e?.cause?.code ?? e?.cause?.name ?? ""));
+const docLoi = async (res) => {
+  const than = await res.text();
+  let json;
+  try { json = JSON.parse(than); } catch { /* không phải JSON */ }
+  if (res.status === 404 || res.status === 405 || (json === undefined && res.status < 500)) {
+    throw Object.assign(new Error(`Cổng lõi trả ${res.status} không phải của lõi: ${than.slice(0, 80)}`), { chuaLen: true });
+  }
+  return { than, json };
+};
 
 async function postJson(url, headers, payload, hanCho = 20_000) {
   let last;
   let lanTuChoi = 0;
+  const laLoi = String(url).endsWith("/chat-reply");
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const res = await fetch(url, {
         method: "POST", headers, body: JSON.stringify(payload),
         signal: AbortSignal.timeout(hanCho),
       });
+      if (!laLoi) return await res.json();
+      const { than, json } = await docLoi(res);
       // SRS-5.1zzzzzzz400: lõi từ chối vì khoá nội bộ (thiếu / lệch giữa hai .env) → ném lỗi rõ ràng thay vì
       // coi {"detail": …} là một câu trả lời rỗng rồi im lặng.
-      if (String(url).endsWith("/chat-reply") &&(res.status === 401 || res.status === 503)) {
+      if (res.status === 401 || res.status === 503) {
         throw new Error(`Lõi từ chối ${res.status} — kiểm AIOI_NOI_BO_KEY hai .env có trùng không`);
       }
       // SRS-5.1zzzzzzz543 (audit ECC P2-1): lõi trả 500 / 422 (hỏng ngoài engine) thì bản trước đọc `{"detail": …}` như một câu trả lời rỗng →
       // khách im, sổ lỗi trống. Nay ném: thử lại một lần như lỗi mạng, hụt nữa thì nơi gọi ghi sổ ("xử lý tin gom", "mark_sent"…).
-      if (String(url).endsWith("/chat-reply") && !res.ok) {
-        const than = await res.text().catch(() => "");
-        throw new Error(`Lõi trả ${res.status}: ${than.slice(0, 200)}`);
-      }
-      return await res.json();
+      if (!res.ok) throw new Error(`Lõi trả ${res.status}: ${than.slice(0, 200)}`);
+      return json;
     } catch (e) {
       last = e;
-      if (laTuChoiKetNoi(e) && lanTuChoi < CHO_LOI_KHOI_DONG.length) {
-        console.warn(`[Bridge] Lõi chưa nhận kết nối (${e.cause.code}) — chờ ${CHO_LOI_KHOI_DONG[lanTuChoi] / 1000}s rồi gửi lại`);
+      if ((laLoi ? laLoiChuaLen(e) : laTuChoiKetNoi(e)) && lanTuChoi < CHO_LOI_KHOI_DONG.length) {
+        console.warn(`[Bridge] Lõi chưa nhận kết nối (${e?.cause?.code ?? e.message}) — chờ ${CHO_LOI_KHOI_DONG[lanTuChoi] / 1000}s rồi gửi lại`);
         await new Promise((r) => setTimeout(r, CHO_LOI_KHOI_DONG[lanTuChoi++]));
         attempt--;
         continue;
@@ -556,6 +570,7 @@ async function handleIncoming(threadId, text, imageUrls, msgId, tep, sticker, cl
     if (msgId && bubbles.length) {
       try {
         await postJson(CHAT_REPLY_URL, brainHeaders, {
+          external_user_id: String(threadId),   // SRS-5.1zzzzzzz561: sổ msg_id của lõi theo `uid|msg_id` — thiếu uid thì không bao giờ `already_sent`
           mark_sent: msgId, sent_bubbles: daGui, done: daGui === bubbles.length,
         }, HAN_CHO_NGAN);
       } catch (e) {
@@ -708,6 +723,9 @@ async function xaTinGom(tid, hienTai) {
         channel: "zalo_personal_test",
         so_nhan: SO_NHAN,
         chi_ghi_crm: true,
+        // SRS-5.1zzzzzzz561: lõi cất tệp của khách (không gọi model) — trước đây ảnh gửi lúc đang nghỉ là mất.
+        ...(hienTai.imageUrls.length ? { image_urls: hienTai.imageUrls } : {}),
+        ...(hienTai.tep ? { file_url: hienTai.tep.url, file_name: hienTai.tep.ten } : {}),
       }, HAN_CHO_NGAN);
     } catch (e) {
       await ghiLoi("tran luot khach ghi crm", errDetail(e));
@@ -1066,6 +1084,21 @@ async function guiAnhQuaUrl(threadId, urls) {
 
 // Local HTTP Send API on 127.0.0.1:5005 for proactive messages (follow-up, reminders)
 const SEND_PORT = process.env.SEND_PORT || (LA_TU_VAN ? 5006 : 5005);   // SRS-5.1zzzzzzz210: lõi gửi tin chủ động số tư vấn qua 5006
+// SRS-5.1zzzzzzz561: lõi hết giờ chờ ≠ chưa gửi. Cùng `id` gọi lại → dùng kết quả lượt trước (đang gửi thì chờ chung), không gửi lần hai.
+const NHO_ID_MS = 2 * 3600_000, ID_TREO_MS = 4 * 60_000;
+const idDaGui = new Map();   // id → { luc, xong, viec: Promise<số ảnh đã gửi> }
+function guiMotLan(id, gui) {
+  if (!id) return gui();
+  const bayGio = Date.now();
+  for (const [k, v] of idDaGui) if (bayGio - v.luc > NHO_ID_MS) idDaGui.delete(k);
+  const cu = idDaGui.get(id);
+  if (cu && (cu.xong || bayGio - cu.luc < ID_TREO_MS)) return cu.viec;
+  const muc = { luc: bayGio, xong: false };
+  muc.viec = gui().then((n) => { muc.xong = true; return n; },
+    (e) => { if (idDaGui.get(id) === muc) idDaGui.delete(id); throw e; });   // gửi hụt thật → lần sau được gửi lại
+  idDaGui.set(id, muc);
+  return muc.viec;
+}
 const traLoiLoi = (res, ma, loi) => { res.writeHead(ma, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: loi })); };
 try {
   const sendServer = http.createServer(async (req, res) => {
@@ -1088,21 +1121,20 @@ try {
       req.on('end', async () => {
         if (qua) return;
         try {
-          const { threadId, message, photos } = JSON.parse(body || '{}');
+          const { threadId, message, photos, id } = JSON.parse(body || '{}');
           if (threadId && message) {
-            rememberSent(message);
-            if (/^\d{6,}$/.test(String(threadId))) {
+            const anhDaGui = await guiMotLan(id ? `${threadId}|${id}` : '', async () => {
+              rememberSent(message);
+              if (!/^\d{6,}$/.test(String(threadId))) {
+                console.log('📡 [Proactive Mock Test] -> [' + threadId + ']: ' + message.slice(0, 80));
+                return 0;
+              }
               rememberMsgId(await api.sendMessage(message, String(threadId), ThreadType.User));
-            } else {
-              console.log('📡 [Proactive Mock Test] -> [' + threadId + ']: ' + message.slice(0, 80));
-            }
-            console.log(`📡 [Proactive Send] -> [${threadId}]: ${message.slice(0, 80)}…`);
-            // SRS-5.1zzzzzzz151: ảnh kèm tin chủ động (báo căn mới) — chỉ https, tối đa 4, sau bong bóng chữ.
-            let anhDaGui = 0;
-            if (/^\d{6,}$/.test(String(threadId))) {
+              console.log(`📡 [Proactive Send] -> [${threadId}]: ${message.slice(0, 80)}…`);
+              // SRS-5.1zzzzzzz151: ảnh kèm tin chủ động (báo căn mới) — chỉ https, tối đa 4, sau bong bóng chữ.
               const anh = (Array.isArray(photos) ? photos : []).filter((u) => typeof u === 'string' && u.startsWith('https://')).slice(0, 4);
-              anhDaGui = await guiAnhQuaUrl(threadId, anh);   // SRS-5.1zzzzzzz280: mọi ảnh một lần
-            }
+              return await guiAnhQuaUrl(threadId, anh);   // SRS-5.1zzzzzzz280: mọi ảnh một lần
+            });
             res.writeHead(200, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({ ok: true, anh_da_gui: anhDaGui }));
             return;
@@ -1118,9 +1150,16 @@ try {
     }
     res.writeHead(404).end();
   });
-  sendServer.listen(SEND_PORT, '127.0.0.1', () => {
-    console.log(`📡 Local Send API listening on 127.0.0.1:${SEND_PORT}`);
+  // SRS-5.1zzzzzzz561: cổng bị chiếm (bản cũ chưa tắt hẳn) mà không nghe "error" là cả bridge sập → ghi sổ một lần, thử nghe lại mỗi 10 giây.
+  const ngheSend = () => sendServer.listen(SEND_PORT, '127.0.0.1');
+  let daBaoLoiSend = false;
+  sendServer.on('listening', () => { daBaoLoiSend = false; console.log(`📡 Local Send API listening on 127.0.0.1:${SEND_PORT}`); });
+  sendServer.on('error', (e) => {
+    if (!daBaoLoiSend) ghiLoi('cổng /send', errDetail(e));
+    daBaoLoiSend = true;
+    if (!sendServer.listening) setTimeout(ngheSend, 10_000);
   });
+  ngheSend();
 } catch (e) {
   console.error('Failed to start sendServer:', e);
 }
@@ -1130,6 +1169,8 @@ try {
 // nhưng KHÔNG NHẬN TIN NÀO NỮA. Đã gặp thật: từ 21:36 tối 11/11 tới 17:33 chiều 12/11 không tin khách nào vào, chủ dự án nhắn "chào em"
 // không ai đáp. Nay: zca-js tự nối lại với các mã nó cho thử lại (`retryOnClose`); hết lượt thử / mã không thử lại → ghi lỗi rồi thoát,
 // vòng `svc_nhadat_bridge*.cmd` trên máy 146 dựng lại sau 10 giây, đăng nhập lại bằng session đã lưu (session chết thì vào luồng QR như cũ).
+// SRS-5.1zzzzzzz561: EventEmitter phát "error" mà không ai nghe là tiến trình sập. Socket hỏng thật thì `closed` bên dưới lo nối lại.
+api.listener.on("error", (e) => console.log(`Kết nối nghe Zalo lỗi: ${errDetail(e?.error ?? e)} — ${new Date().toISOString()}`));
 api.listener.on("disconnected", (code, reason) => {
   console.log(`Kết nối nghe Zalo rớt (mã ${code}${reason ? `, ${reason}` : ""}) — ${new Date().toISOString()}`);
 });
@@ -1141,6 +1182,10 @@ api.listener.on("disconnected", (code, reason) => {
 const NOI_TRONG_TOI_DA = 3;
 let noiTrongLienTiep = 0;
 let lanMoCuoi = 0;
+// SRS-5.1zzzzzzz561: tự cắt để nối lại khi vắng tin là bình thường (~2 lần / giờ, chiếm 613/732 dòng sổ lỗi 7 ngày) → chỉ log cục bộ. Ghi sổ khi
+// bất thường: rớt lại trong 5 phút sau khi nối, đủ ROT_BAT_THUONG lần trong một giờ, hoặc nối lại không được.
+const ROT_BAT_THUONG = 5;
+let lanRot = [];
 api.listener.on("connected", () => { lanMoCuoi = Date.now(); });
 api.listener.on("closed", async (code, reason) => {
   if (dangThoat) return;
@@ -1149,7 +1194,10 @@ api.listener.on("closed", async (code, reason) => {
     noiTrongLienTiep++;
     const moc = Date.now();
     console.log(`Kết nối nghe Zalo đóng (mã ${code}${reason ? `, ${reason}` : ""}) — nối lại ngay trong tiến trình (lần ${noiTrongLienTiep}/${NOI_TRONG_TOI_DA}). ${new Date().toISOString()}`);
-    ghiLoi("listener zalo", `kết nối nghe đóng (mã ${code}) — nối lại trong tiến trình (lần ${noiTrongLienTiep})`).catch(() => {});
+    lanRot = [...lanRot.filter((t) => moc - t < 3_600_000), moc];
+    if (noiTrongLienTiep >= 2 || lanRot.length === ROT_BAT_THUONG) {
+      ghiLoi("listener zalo", `kết nối nghe rớt bất thường (mã ${code}, ${lanRot.length} lần trong một giờ, ${noiTrongLienTiep} lần liền) — đang nối lại`);
+    }
     setTimeout(() => {
       if (dangThoat) return;
       try { api.listener.start({ retryOnClose: true }); }
@@ -1199,7 +1247,6 @@ setInterval(() => {
   if (daCoPong && im > CAM_NGHE_MS) {
     console.log(`Kết nối nghe Zalo im ${Math.round(im / 1000)} giây, không trả pong — cắt để nối lại. ${new Date().toISOString()}`);
     khungCuoi = Date.now();
-    ghiLoi("listener zalo", `kết nối nghe chết lặng ${Math.round(im / 1000)} giây — cắt để nối lại`).catch(() => {});
     ws.terminate();
     return;
   }
@@ -1249,7 +1296,6 @@ setInterval(() => {
   if (choDoSong && Date.now() - choDoSong > CHO_DAP_MS) {
     console.log(`Zalo không đáp lệnh dò sống ${Math.round((Date.now() - choDoSong) / 1000)} giây — cắt kết nối nghe để nối lại.`);
     choDoSong = 0;
-    ghiLoi("listener zalo", "không đáp lệnh dò sống (510) — tự cắt để nối lại").catch(() => {});
     ws.terminate();
     return;
   }
