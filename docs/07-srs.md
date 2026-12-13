@@ -818,7 +818,7 @@ phải như người thật nhắn Zalo. Mục này tả code giữ mục tiêu 
 - Bước ghi của vòng agent (`LEAN_GHI` + tiếng nghề + `KIEN_THUC_NGHE`) không mang giọng: chỉ đọc ý và gọi công cụ. Bước viết không mang
   sẵn tiếng nghề / kiến thức nghề: model tự tra bằng công cụ `kien_thuc_nghe` khi khách hỏi (SRS-536).
 - Câu code nói nguyên văn: `cau_mau.MAC_DINH` (bảng `cau_mau` đè, chủ dự án sửa ở `/admin/cau-chuan`).
-- Cỡ sau SRS-536 (`scripts/do-prompt.py`; token đếm bằng Gemini countTokens): nhân vật + giọng 2.068 ký tự sau SRS-558 (trần 2.200 ký tự);
+- Cỡ sau SRS-536 (`scripts/do-prompt.py`; token đếm bằng Gemini countTokens): nhân vật + giọng 2.125 ký tự sau SRS-558 (trần 2.200 ký tự);
   phần riêng lượt hỏi thông tin 1.268 ký tự ≈ 400 token (trần 1.800); cả lần gọi bước viết lượt hỏi thông tin ≈ 2.250 token chưa tính lịch
   sử chat (trước 4.805). Thêm một ý thì gộp hay gỡ một ý cho vừa trần.
 
@@ -843,7 +843,7 @@ lịch sử git hay `07-srs-luu-tru.md`. Muốn thêm một quyết định cứ
 
 Nhật ký sửa: chỉ giữ 10 mục mới nhất ở đây (mới nhất ở đầu, mỗi mục ≤ ~5 dòng); mục cũ hơn ở `docs/07-srs-luu-tru.md` — mã giữ nguyên, tìm bằng `grep -n "<mã> " docs/07*.md`. Bản đầy đủ của SRS-299…308 trước khi rút gọn (30/10): `git show 5c7d5ea:docs/07-srs.md`.
 
-### SRS-5.1zzzzzzz558 · Rút khối nhân vật + giọng 2.898 → 2.068 ký tự (13/12/2026)
+### SRS-5.1zzzzzzz558 · Rút khối nhân vật + giọng 2.898 → 2.125 ký tự (13/12/2026)
 
 - Chủ dự án: "Rút đi". `giong.GIONG`: gộp đoạn "khách đang hăng kể" vào "nghe khách trước", còn một ví dụ (khách mua sợ rớt giá), viết gọn "lượt hỏi thông tin"
   và "nói thật". Giữ đủ quyết định ở bảng `06 §6.8` (cảm ơn, emoji, 20–30 từ, khen điểm khách kể, hỏi vì sao thì nói lý do, trợ lý AI).
