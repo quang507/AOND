@@ -2600,6 +2600,7 @@ QUY TẮC:
   Câu có chữ "phí" mà hỏi khoản PHẢI NỘP khi mua / bán / sang tên nhà (thuế, lệ phí, phí công chứng — "bán nhà phải nộp những thuế
   phí gì", "sang tên tốn phí gì") là câu PHÁP LÝ, kể cả khi người hỏi là CHỦ NHÀ đang rao tin → hoi_phap_ly, KHÔNG hoi_ve = "phi".
   Khách hỏi lẫn cả hai (thuế phí nhà nước và phí bên mình) → chỉ điền hoi_phap_ly.
+  Hỏi vay ngân hàng, lãi suất, trả góp, vốn cần có KHÔNG phải câu pháp lý → bỏ trống.
   DANH MỤC PHÁP LÝ (khoá: nội dung):
 {DANH_MUC_PHAP_LY}
 - KHÁCH TỰ XƯNG (đọc cả các lượt trước): xung_ho = "em" khi khách tự xưng em ("nhà em", "em gửi"); "anh" / "chi" khi khách
@@ -2920,7 +2921,7 @@ def operations_schema() -> dict[str, Any]:
                 "đó thì bỏ trống.",
             },
             "hoi_phap_ly": {"type": "string", "enum": list(phap_ly.KHOA) + [phap_ly.KHAC],
-                            "description": "Khách hỏi pháp lý / thủ tục / thuế phí nhà đất nói chung: khoá trong DANH MỤC PHÁP LÝ, "
+                            "description": "Khách hỏi pháp lý / thủ tục / thuế phí nhà đất nói chung (hỏi vay, lãi suất, trả góp thì bỏ trống): khoá trong DANH MỤC PHÁP LÝ, "
                             "hoặc khac khi không mục nào hợp. Không hỏi thì bỏ trống."},
             "phap_ly_trich_dan": {"type": "string", "description": "Nguyên văn câu hỏi pháp lý của khách (bắt buộc khi có hoi_phap_ly)."},
             "phap_ly_nhay_cam": {"type": "boolean", "description": "true khi câu pháp lý thuộc nhóm: " + " / ".join(phap_ly.NHOM_NHAY_CAM) + "."},

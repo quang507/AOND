@@ -849,6 +849,8 @@ Nhật ký sửa: chỉ giữ 10 mục mới nhất ở đây (mới nhất ở 
 - Chủ dự án: "gắn luôn tool tính thuế với vay cho phía bán". Trước đó `tinh_thue_phi`, `tinh_vay_tra_gop` chỉ gắn phía mua.
 - `agent_ban.CONG_CU` thêm hai công cụ (11 → 13), cùng hàm tính với phía mua (`thue_phi`, `tai_chinh`). Không truyền giá thì lấy giá căn đang nói
   (`dinh_gia.gia_can_dang_noi`, tách từ `tinh_phi_moi_gioi_tool`); căn cho thuê thì báo không có thuế sang tên / vay mua, không lấy tiền thuê để tính.
+- Nhắn thử bằng ID thử thấy hai chỗ chặn công cụ, đã sửa: câu hỏi vay bị đọc thành câu pháp lý (bot nói "chưa có trong tài liệu"); khối pháp lý có
+  tỷ lệ nên model tự nhân thay vì gọi công cụ — nay dặn gọi `tinh_thue_phi` khi khách đã nêu giá (`phap_ly.GOI_TINH_THUE`).
 - Lãi suất, tỷ lệ vay vẫn là số tượng trưng trong `tai_chinh.py`, chờ chủ dự án thay.
 
 ### SRS-5.1zzzzzzz556 · Bật lại phía người mua (`PHIA_MUA=bat`) (13/12/2026)

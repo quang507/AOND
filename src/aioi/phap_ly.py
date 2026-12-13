@@ -349,6 +349,8 @@ def khoi_phi_theo_can(khoa: str | None, gia_vnd: float | None, ma_can: str | Non
 
 
 TIEU_DE_DIEU_LUAT = "ĐIỀU LUẬT TRA ĐƯỢC"
+# SRS-5.1zzzzzzz557: chưa có giá căn trong hồ sơ mà khách nêu giá trong câu hỏi → để công cụ tính, model không tự nhân tỷ lệ.
+GOI_TINH_THUE = "Khách muốn biết ra bao nhiêu TIỀN và đã nêu giá: gọi công cụ `tinh_thue_phi` với giá đó rồi nói đúng số trong kết quả.\n"
 CAT_DIEU = 900   # ký tự mỗi điều đưa cho model — đủ khoản liên quan, không nhồi cả điều dài
 
 
@@ -375,7 +377,7 @@ def khoi_dieu_luat(dieu: list[dict] | None, ngoai_kho: bool = False) -> str:
 
 
 def khoi_luot(khoa: str | None, nhay_cam: bool = False, gia_can: float | None = None, ma_can: str | None = None,
-              dieu: list[dict] | None = None, ten_can: str | None = None) -> str:
+              dieu: list[dict] | None = None, ten_can: str | None = None, co_cong_cu: bool = False) -> str:
     """Khối dặn model ở lượt trả lời khi lượt lập thao tác đọc được khách hỏi pháp lý. `khoa` None → "". `gia_can` (SRS-5.1zzzzzzz179):
     giá căn đang nói tới — có thì nối dòng số tính sẵn cho các mục thuế phí. `dieu` (SRS-5.1zzzzzzz231): điều luật nguyên văn tra theo
     nghĩa câu khách — nối kèm câu soạn sẵn; câu ngoài kho mà có điều khớp thì model tóm điều đó thay vì nói "chưa có"."""
@@ -393,6 +395,7 @@ def khoi_luot(khoa: str | None, nhay_cam: bool = False, gia_can: float | None = 
         return ("\n\n=== ƯU TIÊN LƯỢT NÀY — KHÁCH HỎI PHÁP LÝ / THỦ TỤC MÀ TÀI LIỆU BÊN EM CHƯA CÓ: ===\n"
                 "Nói thật là điều này chưa có trong tài liệu bên em, KHÔNG đoán, KHÔNG trả lời theo hiểu biết riêng, KHÔNG nêu con số. Hỏi "
                 "MỘT câu ngắn: khách có muốn em nối anh/chị phụ trách để hỏi kỹ không. Vẫn trả lời phần việc khác của lượt nếu có.\n")
+    so = khoi_phi_theo_can(khoa, gia_can, ma_can, ten_can)
     return (f"\n\n=== ƯU TIÊN LƯỢT NÀY — KHÁCH HỎI PHÁP LÝ / THỦ TỤC: {d['tieu_de']} ===\n"
             f"Nội dung tham khảo bên em có (bản cập nhật {_thang(d['cap_nhat'])}):\n\"{d['tra_loi']}\"\n"
             # SRS-5.1zzzzzzz282 (chủ dự án 29/10 "đoạn pháp lý dài quá"): khách hỏi "sang tên lâu không" → bot chép đủ 5 ý của mục + câu kết dài.
@@ -401,4 +404,4 @@ def khoi_luot(khoa: str | None, nhay_cam: bool = False, gia_can: float | None = 
             "KHÔNG thêm con số khác, KHÔNG nói mức phí môi giới. Kết bằng MỘT vế ngắn có chữ \"tham khảo\" (vd thông tin tham khảo, cần kỹ "
             "em nối người phụ trách) — không viết thành đoạn dặn dò. Không nêu tên văn bản luật trừ khi khách hỏi nguồn"
             + (f" (nguồn: {d['nguon']})" if d.get("nguon") else "") + ".\n"
-            + khoi_phi_theo_can(khoa, gia_can, ma_can, ten_can) + khoi_dieu_luat(dieu))
+            + (so or (GOI_TINH_THUE if co_cong_cu and khoa in PHI_THEO_GIA else "")) + khoi_dieu_luat(dieu))

@@ -863,14 +863,15 @@ def khoi_ngoai_viec(conv: "Conversation") -> str:
             "khách có muốn em nối anh/chị phụ trách để hỏi giúp không.\n")
 
 
-def khoi_phap_ly(conv: "Conversation", can: dict | None = None) -> str:
+def khoi_phap_ly(conv: "Conversation", can: dict | None = None, co_cong_cu: bool = True) -> str:
     """Khối pháp lý của lượt (SRS-5.1zzzzzzz176). `can` (SRS-5.1zzzzzzz179 mục 3): căn khách đang nói tới ở vai mua — có giá thì kho pháp lý
     nối dòng số thuế phí tính sẵn theo giá căn."""
     gia = can.get("price_vnd") if isinstance(can, dict) else None
     k = phap_ly.khoi_luot(conv.y_luot.get("hoi_phap_ly"), bool(conv.y_luot.get("phap_ly_nhay_cam")),
                           gia_can=float(gia) if isinstance(gia, (int, float)) and gia > 0 else None,
                           ma_can=str(can.get("code")) if isinstance(can, dict) and can.get("code") else None,
-                          dieu=conv.y_luot.get("dieu_luat"), ten_can=can.get("_ten") if isinstance(can, dict) else None)
+                          dieu=conv.y_luot.get("dieu_luat"), ten_can=can.get("_ten") if isinstance(can, dict) else None,
+                          co_cong_cu=co_cong_cu)
     # SRS-5.1zzzzzzz213 (khách ảo 26/10: đang "cháu / cô" bỗng "em chưa có thông tin chắc chắn" khi trả lời pháp lý — tư liệu kho viết "em").
     return k + ("\nTư liệu trên viết giọng chung; câu trả lời xưng hô theo khối xưng hô của lượt.\n" if k else "")
 
@@ -3254,7 +3255,7 @@ class Engine:
         # nói khéo chưa nhận khu vực đó — không hỏi tiếp ô thiếu, không soạn tin, không đăng (kho ẩn tin, tin nhắc bỏ qua).
         if conv.prop.fields.get("_ngoai_vung"):
             system = (build_ngoai_vung_system(conv.assistant.name, conv.prop.fields["_ngoai_vung"])
-                      + khoi_xung_ho(customer_pronoun, conv.assistant.name, _xung_ho_doan(conv)) + khoi_can_nguoi(conv) + khoi_phap_ly(conv))
+                      + khoi_xung_ho(customer_pronoun, conv.assistant.name, _xung_ho_doan(conv)) + khoi_can_nguoi(conv) + khoi_phap_ly(conv, co_cong_cu=False))
             self._ghi_viec(conv, lambda: TrangThaiLuot(pha="ngoai_vung"), ["ngoai_vung"])
             reply = self._provider.reply(system, conv.messages(), max_tokens=REPLY_MAX_TOKENS).strip()
             if not reply:
