@@ -2589,7 +2589,8 @@ QUY TẮC:
   hồng / có mất tiền không của BÊN MÌNH (KHÔNG phải phí quản lý, thuế, phí sang tên của căn nhà), hoặc hỏi CHÍNH SÁCH gửi bán với bên
   mình — xin bớt phí, có ký hợp đồng môi giới không, có độc quyền không / gửi bán nhiều nơi được không, môi giới có chia hoa hồng không; "uy_tin" khi khách hỏi công
   ty là ai, có uy tín / lừa đảo không, trụ sở ở đâu; "link_web" khi khách hỏi link tin, xem tin ở đâu, tin trên web thế nào;
-  "tinh_hinh_ban" khi CHỦ NHÀ hỏi căn của mình đã có ai hỏi / quan tâm / hẹn xem chưa, bán tới đâu rồi; "dinh_gia" khi
+  "tinh_hinh_ban" khi CHỦ NHÀ hỏi căn của mình đã có ai hỏi / quan tâm / hẹn xem chưa, bán tới đâu rồi
+  (hỏi đoán trước "có bán được không", "bao lâu thì bán được" → bỏ trống); "dinh_gia" khi
   chủ nhà hỏi giá mình đưa cao hay thấp, giá thị trường khu đó bao nhiêu, nên bán giá nào.
   Không hỏi những điều đó → bỏ trống.
 - HỎI PHÁP LÝ / THỦ TỤC / THUẾ PHÍ (đọc theo NGHĨA): khách (mua hay bán) hỏi một điều về thủ tục, giấy tờ,
@@ -2917,7 +2918,7 @@ def operations_schema() -> dict[str, Any]:
                 "enum": ["phi", "uy_tin", "link_web", "tinh_hinh_ban", "dinh_gia", "diem_tin"],
                 "description": "Khách vừa hỏi về: phi = phí / hoa hồng của bên mình, hoặc chính sách gửi bán (bớt phí, hợp đồng môi giới, độc quyền, chia hoa hồng); uy_tin = công ty / uy tín / lừa đảo; "
                 "link_web = link tin / xem tin trên web; tinh_hinh_ban = chủ nhà hỏi đã có ai hỏi / quan tâm / xem căn mình chưa, "
-                "bán tới đâu; diem_tin = khách hỏi điểm của tin, hạng người rao hay chuyện lên Top; dinh_gia = chủ nhà hỏi giá mình đưa cao hay thấp, giá thị trường khu đó bao nhiêu. Không hỏi những điều "
+                "bán tới đâu (hỏi có bán được không, bao lâu bán được thì bỏ trống); diem_tin = khách hỏi điểm của tin, hạng người rao hay chuyện lên Top; dinh_gia = chủ nhà hỏi giá mình đưa cao hay thấp, giá thị trường khu đó bao nhiêu. Không hỏi những điều "
                 "đó thì bỏ trống.",
             },
             "hoi_phap_ly": {"type": "string", "enum": list(phap_ly.KHOA) + [phap_ly.KHAC],
