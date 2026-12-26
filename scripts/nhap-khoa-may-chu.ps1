@@ -10,13 +10,14 @@ function Read-Khoa($nhan) {
   $p = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s)
   try { ([Runtime.InteropServices.Marshal]::PtrToStringBSTR($p)).Trim() } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($p) }
 }
-$sr = Read-Khoa 'Dan khoa service_role (Supabase > Project Settings > API Keys)'
+$sr = Read-Khoa 'Dan khoa bi mat Supabase (API Keys > Secret keys > sb_secret_...)'
 if (-not $sr) { 'Chua dan khoa, dung.'; exit 1 }
 $h = @{ apikey = $sr; Authorization = "Bearer $sr" }
+# Supabase tu choi khoa sb_secret_ khi User-Agent giong trinh duyet; mac dinh cua PowerShell la Mozilla/5.0 nen phai dat ten rieng.
 function Get-Vault($ten) {
-  Invoke-RestMethod -Method Post -Uri "$URL/rest/v1/rpc/get_secret" -Headers $h -ContentType 'application/json' -Body (@{ secret_name = $ten } | ConvertTo-Json) -TimeoutSec 20
+  Invoke-RestMethod -UserAgent 'aond-nhap-khoa' -Method Post -Uri "$URL/rest/v1/rpc/get_secret" -Headers $h -ContentType 'application/json' -Body (@{ secret_name = $ten } | ConvertTo-Json) -TimeoutSec 20
 }
-try { $bs = Get-Vault 'BRIDGE_SECRET' } catch { 'Khoa service_role khong dung (Supabase tu choi). Chua ghi gi.'; exit 1 }
+try { $bs = Get-Vault 'BRIDGE_SECRET' } catch { "Supabase tu choi khoa: $($_.Exception.Message) $($_.ErrorDetails.Message). Chua ghi gi."; exit 1 }
 $cl = Get-Vault 'ANTHROPIC_API_KEY'
 $gm = @('GEMINI_API_KEY', 'GEMINI_API_KEY_2', 'GEMINI_API_KEY_3', 'GEMINI_API_KEY_4' | ForEach-Object { Get-Vault $_ } | Where-Object { $_ } | Select-Object -Unique)
 if (-not $bs -or -not $cl) { 'Vault thieu BRIDGE_SECRET hoac ANTHROPIC_API_KEY. Chua ghi gi.'; exit 1 }
