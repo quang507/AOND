@@ -26,9 +26,9 @@ Dự án này là kho lưu trữ **DUY NHẤT VÀ CHÍNH THỨC** của toàn b�
 2. **Supabase Cloud (`rqxmmqmctpklqcmbfxuj`):**
    * **Single Source of Truth:** Nguồn dữ liệu chân lý duy nhất. Toàn bộ `sellers`, `conversations`, `messages`, `listings` (thông số kỹ thuật và `boc_tach` JSONB) được lưu trữ tại đây.
    * **Cơ chế tự động reset:** Khi quản trị viên bấm **XÓA** trên Web CRM, Bot Zalo lập tức nhận biết và reset phiên làm việc về trạng thái mới tinh.
-3. **Máy 146 (Windows, Task Scheduler — thay VPS từ 06–08/11/2026, SRS-5.1zzzzzzz401):**
+3. **Máy KT-PC (Windows, Task Scheduler — thay máy 146 từ 26/12/2026, SRS-5.1zzzzzzz569):**
    * `\AOND Core` (cổng 8795): Thực thi AI Engine. Đưa lõi lên: `bash scripts/trien-khai-146.sh`.
-   * `\AOND Zalo Bridge` (cổng 5005, số ký gửi) và `\AOND Zalo Bridge Tu Van` (cổng 5006, số tư vấn): Zalo Bridge nối acc clone.
+   * `\AOND Zalo Bridge` (cổng 5005, số ký gửi): Zalo Bridge nối acc clone.
 
 ---
 
@@ -50,7 +50,7 @@ bun run dev
 
 ### 3. Kiểm sau khi sửa:
 Không còn bộ pytest (gỡ 13/11/2026). Sửa lõi thì kiểm cú pháp (`python -c "import ast,sys; ast.parse(open(sys.argv[1]).read())" <file>`),
-đưa lên máy 146 (`bash scripts/trien-khai-146.sh`) rồi thử bằng tin Zalo thật.
+đưa lên KT-PC (`bash scripts/trien-khai-146.sh`) rồi thử bằng tin Zalo thật.
 
 ---
 

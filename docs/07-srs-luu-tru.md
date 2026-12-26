@@ -76,6 +76,15 @@ Chưa có: nhánh từ đánh giá ≤ 3 sao, `unfollow`.
 
 ## Nhật ký sửa (tiếp)
 
+### SRS-5.1zzzzzzz559 · Phía bán: DB là nguồn trạng thái, không ghi nhầm căn, số nhà không vào bản tin (13/12/2026)
+
+- Admin ẩn / chốt tin, khách nhắn tiếp là tin tự lên lại → chỉ ghi `status` khi lượt đó khách đổi trạng thái (`Listing.doi_trang_thai`), còn lại lấy DB về phiên;
+  diện tích khách không đổi thì không đè số admin sửa.
+- "1.200 m2" lưu 1,2 → một hàm `chu.doc_so`. Rổ ≥ 2 căn mà lời không khớp căn nào → hỏi lại, không ghi (`_dich_lac`); khớp được theo quận / phường.
+- Số nhà của căn bỏ khỏi prompt soạn tin, khỏi bản nháp và mô tả (`dia_danh.bo_so_nha`).
+- Công cụ: căn thuê không dùng bảng giá bán / thuế bán; phí theo `vai_phi` + `muc_phi`; pháp lý là enum khoá thật, đọc bản DB. Mô tả bảy ô bị cắt được rút gọn rồi giữ
+  nguyên (bước ghi +770 ký tự, form mua −1.031).
+
 ### SRS-5.1zzzzzzz558 · Rút khối nhân vật + giọng 2.898 → 2.125 ký tự (13/12/2026)
 
 - Chủ dự án: "Rút đi". `giong.GIONG`: gộp đoạn "khách đang hăng kể" vào "nghe khách trước", còn một ví dụ (khách mua sợ rớt giá), viết gọn "lượt hỏi thông tin"
